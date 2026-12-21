@@ -1,0 +1,42 @@
+// All configuration comes from environment variables (see .env.example).
+// Nothing secret is hard-coded here.
+import crypto from 'node:crypto';
+
+const env = process.env;
+const isProd = env.NODE_ENV === 'production';
+
+function int(name, fallback) {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n)) throw new Error(`${name} must be an integer, got "${raw}"`);
+  return n;
+}
+
+let jwtSecret = env.JWT_SECRET;
+if (!jwtSecret) {
+  if (isProd) throw new Error('JWT_SECRET is required in production');
+  // Dev only: random per boot, so tokens stop working after a restart.
+  jwtSecret = crypto.randomBytes(32).toString('hex');
+  console.warn('[config] JWT_SECRET not set, using a random dev secret');
+}
+
+export const config = {
+  isProd,
+  port: int('PORT', 4000),
+  databaseUrl: env.DATABASE_URL || 'postgres://krikbuzz:krikbuzz@localhost:5433/krikbuzz',
+  databaseSsl: env.DATABASE_SSL === 'true',
+  jwtSecret,
+  jwtExpiresIn: env.JWT_EXPIRES_IN || '7d',
+  admin: {
+    email: env.ADMIN_EMAIL?.trim().toLowerCase() || null,
+    password: env.ADMIN_PASSWORD || null,
+    name: env.ADMIN_NAME || 'Match Admin',
+  },
+  sim: {
+    enabled: env.RUN_SIMULATOR !== 'false',
+    // Clamp to the contract: never slower than one ball every 3 s.
+    tickMs: Math.min(Math.max(int('SIM_TICK_MS', 2000), 250), 3000),
+    oversPerInnings: Math.min(Math.max(int('SIM_OVERS_PER_INNINGS', 3), 1), 20),
+  },
+};
