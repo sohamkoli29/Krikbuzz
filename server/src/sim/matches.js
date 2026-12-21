@@ -1,0 +1,38 @@
+import { pool } from '../db/pool.js';
+
+const known = new Set();
+
+// Cached: matches are created at boot, never deleted while running.
+export async function matchExists(id) {
+  if (known.has(id)) return true;
+  const { rowCount } = await pool.query('SELECT 1 FROM matches WHERE id = $1', [id]);
+  if (rowCount) known.add(id);
+  return rowCount > 0;
+}
+
+export async function listMatches() {
+  const { rows } = await pool.query(`
+    SELECT m.id, m.title, m.team_a, m.team_b, m.last_seq, b.cycle, b.innings, b.batting_team, b.score
+    FROM matches m
+    LEFT JOIN LATERAL (
+      SELECT cycle, innings, batting_team, score FROM balls
+      WHERE match_id = m.id ORDER BY seq DESC LIMIT 1
+    ) b ON true
+    ORDER BY m.created_at`);
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    teams: [r.team_a, r.team_b],
+    status: 'live',
+    lastSeq: r.last_seq,
+    cycle: r.cycle,
+    innings: r.innings,
+    battingTeam: r.batting_team,
+    score: r.score,
+  }));
+}
+
+export async function loadSimState(id) {
+  const { rows } = await pool.query('SELECT sim_state, team_a, team_b FROM matches WHERE id = $1', [id]);
+  return rows[0] || null;
+}

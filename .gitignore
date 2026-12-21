@@ -1,1 +1,21 @@
-./doc
+# Secrets: never commit real env files
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+
+# Logs and OS / editor files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Private planning notes (project brief stays local, not in the public repo)
+/doc/

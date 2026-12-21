@@ -1,0 +1,107 @@
+// Tests the reconnect replay without a database: the DB read is a fake
+// that is slow on purpose, so live balls arrive WHILE the replay runs.
+import http from 'node:http';
+import { EventEmitter } from 'node:events';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { createHub } from '../src/ws/hub.js';
+
+const ball = (seq) => ({ type: 'ball', matchId: 'demo', seq });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let server;
+let hub;
+let bus;
+let stored; // the "database"
+let port;
+
+function connect(query) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?${query}`);
+  const received = [];
+  ws.on('message', (m) => received.push(JSON.parse(m.toString())));
+  return new Promise((resolve, reject) => {
+    ws.on('open', () => resolve({ ws, received }));
+    ws.on('unexpected-response', (_req, res) => reject(new Error(`HTTP ${res.statusCode}`)));
+    ws.on('error', reject);
+  });
+}
+
+// Simulator stand-in: store, then publish (same order as the real one).
+function bowl(seq) {
+  stored.push(ball(seq));
+  bus.emit('ball', ball(seq));
+}
+
+beforeEach(async () => {
+  bus = new EventEmitter();
+  stored = [];
+  server = http.createServer();
+  hub = createHub({
+    server,
+    matchExists: async (id) => id === 'demo',
+    fetchBallsSince: async (_id, since) => {
+      const snapshot = stored.filter((b) => b.seq > since);
+      await sleep(80); // live balls are bowled while this "query" is in flight
+      return snapshot;
+    },
+    bus,
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  port = server.address().port;
+});
+
+afterEach(async () => {
+  hub.close();
+  await new Promise((r) => server.close(r));
+});
+
+describe('ws hub', () => {
+  it('replays missed balls in order, then live balls, with no gaps or duplicates', async () => {
+    for (let s = 1; s <= 10; s += 1) bowl(s);
+    const { ws, received } = await connect('matchId=demo&since=4');
+    // These land during the slow replay query. 11 is also in its snapshot
+    // window only if bowled before the query; the hub must cope either way.
+    bowl(11);
+    await sleep(20);
+    bowl(12);
+    await sleep(150);
+    bowl(13);
+    await sleep(50);
+    expect(received.map((m) => m.seq)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(received.every((m) => m.type === 'ball')).toBe(true);
+    ws.close();
+  });
+
+  it('since=0 replays everything', async () => {
+    for (let s = 1; s <= 3; s += 1) bowl(s);
+    const { ws, received } = await connect('matchId=demo&since=0');
+    await sleep(150);
+    expect(received.map((m) => m.seq)).toEqual([1, 2, 3]);
+    ws.close();
+  });
+
+  it('without since the socket gets live balls only', async () => {
+    bowl(1);
+    const { ws, received } = await connect('matchId=demo');
+    bowl(2);
+    await sleep(50);
+    expect(received.map((m) => m.seq)).toEqual([2]);
+    ws.close();
+  });
+
+  it('fans out every ball to every client', async () => {
+    const clients = await Promise.all(Array.from({ length: 50 }, () => connect('matchId=demo')));
+    for (let s = 1; s <= 5; s += 1) bowl(s);
+    await sleep(100);
+    for (const c of clients) {
+      expect(c.received.map((m) => m.seq)).toEqual([1, 2, 3, 4, 5]);
+      c.ws.close();
+    }
+  });
+
+  it('rejects an unknown match and a bad since', async () => {
+    await expect(connect('matchId=nope')).rejects.toThrow('HTTP 404');
+    await expect(connect('matchId=demo&since=abc')).rejects.toThrow('HTTP 400');
+    await expect(connect('since=1')).rejects.toThrow('HTTP 400');
+  });
+});
