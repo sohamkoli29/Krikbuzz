@@ -1,0 +1,39 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { authRouter } from './routes/auth.js';
+import { matchesRouter } from './routes/matches.js';
+
+const CLIENT_DIST = fileURLToPath(new URL('../../client/dist', import.meta.url));
+
+export function createApp(deps) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1); // behind the host's proxy: real client IP for rate limits
+  app.use(express.json({ limit: '10kb' }));
+
+  app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  app.use('/api/auth', authRouter);
+  app.use('/api/matches', matchesRouter(deps));
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+
+  // Single origin: the same server serves the built React app.
+  if (existsSync(CLIENT_DIST)) {
+    app.use(express.static(CLIENT_DIST, { index: false, maxAge: '1h' }));
+    // SPA fallback: any other GET returns index.html so client routes work on refresh.
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || req.path.startsWith('/ws')) return next();
+      res.sendFile('index.html', { root: CLIENT_DIST, maxAge: 0 });
+    });
+  }
+
+  // Express 5 forwards async errors here automatically.
+  app.use((err, _req, res, _next) => {
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Body too large' });
+    console.error('[http]', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  });
+
+  return app;
+}
