@@ -1,0 +1,14 @@
+# Local development database only. Run: docker compose up -d
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: krikbuzz
+      POSTGRES_PASSWORD: krikbuzz
+      POSTGRES_DB: krikbuzz
+    ports:
+      - "5433:5432"   # 5433 on the host, so it never clashes with a locally installed Postgres
+    volumes:
+      - krikbuzz-db:/var/lib/postgresql/data
+volumes:
+  krikbuzz-db:
