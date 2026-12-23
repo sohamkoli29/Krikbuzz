@@ -1,4 +1,5 @@
 import { pool } from '../db/pool.js';
+import { openOver } from '../predictions/rules.js';
 
 const known = new Set();
 
@@ -12,7 +13,7 @@ export async function matchExists(id) {
 
 export async function listMatches() {
   const { rows } = await pool.query(`
-    SELECT m.id, m.title, m.team_a, m.team_b, m.last_seq, b.cycle, b.innings, b.batting_team, b.score
+    SELECT m.id, m.title, m.team_a, m.team_b, m.last_seq, m.sim_state, b.cycle, b.innings, b.batting_team, b.score
     FROM matches m
     LEFT JOIN LATERAL (
       SELECT cycle, innings, batting_team, score FROM balls
@@ -29,6 +30,8 @@ export async function listMatches() {
     innings: r.innings,
     battingTeam: r.batting_team,
     score: r.score,
+    // The over fans can predict right now ({ cycle, innings, over }), or null.
+    predictionOpen: openOver(r.sim_state),
   }));
 }
 

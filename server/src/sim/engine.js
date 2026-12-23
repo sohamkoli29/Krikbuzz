@@ -21,6 +21,7 @@ export function initialState({ teams, oversPerInnings, cycle = 1 }) {
     nextBatter: 2,
     over: 0,
     legalInOver: 0,
+    deliveriesInOver: 0, // includes wides and no-balls: has this over started yet?
     score: emptyScore(1),
     firstInningsRuns: null,
     matchOver: false,
@@ -110,9 +111,11 @@ export function nextBall(prev, rng = Math.random) {
   if (ranRuns % 2 === 1) [s.striker, s.nonStriker] = [s.nonStriker, s.striker];
 
   s.legalInOver = legalInOver;
+  s.deliveriesInOver = (s.deliveriesInOver ?? 0) + 1;
   if (s.legalInOver === 6) {
     s.over += 1;
     s.legalInOver = 0;
+    s.deliveriesInOver = 0;
     [s.striker, s.nonStriker] = [s.nonStriker, s.striker]; // ends change at over end
   }
 
@@ -129,6 +132,7 @@ export function nextBall(prev, rng = Math.random) {
     s.nextBatter = 2;
     s.over = 0;
     s.legalInOver = 0;
+    s.deliveriesInOver = 0;
     s.score = emptyScore(2, s.firstInningsRuns + 1);
   } else if (s.innings === 2 && (allOut || oversDone || chased)) {
     s.matchOver = true;

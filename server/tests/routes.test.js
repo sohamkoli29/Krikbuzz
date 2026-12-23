@@ -3,16 +3,35 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { signToken } from '../src/auth/tokens.js';
+import { createRateLimiter } from '../src/chat/rateLimit.js';
+import { checkBlocklist } from '../src/chat/moderation.js';
+import { PredictionError } from '../src/predictions/store.js';
 
 function makeApp() {
+  const publish = vi.fn();
   const sim = { step: vi.fn(async () => ({ type: 'ball', seq: 99 })), pause: vi.fn(), resume: vi.fn(), setTickMs: vi.fn(), status: () => ({ running: true }) };
   const app = createApp({
     listMatches: async () => [{ id: 'demo', title: 'Demo' }],
     matchExists: async (id) => id === 'demo',
     fetchBallsSince: async (_id, since) => [{ type: 'ball', seq: since + 1 }],
     simulators: new Map([['demo', sim]]),
+    publish,
+    predictions: {
+      place: vi.fn(async (p) => {
+        if (p.over === 7) throw new PredictionError(409, 'LOCKED', 'Predictions are only open for the next over', { open: { innings: 1, over: 8 } });
+        return { ...p, status: 'open' };
+      }),
+      mine: async () => [],
+      leaderboard: async () => [{ rank: 1, userId: 1, name: 'Fan', points: 10 }],
+    },
+    chat: {
+      rateLimiter: createRateLimiter({ limit: 5, windowMs: 10_000 }),
+      moderate: async (text) => checkBlocklist(text),
+      save: async ({ matchId, userId, text }) => ({ type: 'chat', matchId, id: 1, user: { id: userId, name: 'Fan' }, text }),
+      recent: async () => [],
+    },
   });
-  return { app, sim };
+  return { app, sim, publish };
 }
 
 const fan = signToken({ id: 1, role: 'fan' });
@@ -53,5 +72,44 @@ describe('routes', () => {
     const bad = await request(app).post('/api/auth/login').set('Content-Type', 'application/json').send('{oops');
     expect(bad.status).toBe(400);
     expect((await request(app).get('/api/nothing')).status).toBe(404);
+  });
+
+  it('predictions: auth required, body validated, lock errors passed through', async () => {
+    const { app } = makeApp();
+    const url = '/api/matches/demo/predictions';
+    const auth = { Authorization: `Bearer ${fan}` };
+    expect((await request(app).post(url).send({ innings: 1, over: 2, bucket: '0-5' })).status).toBe(401);
+    expect((await request(app).post(url).set(auth).send({ innings: 3, over: 2, bucket: '0-5' })).status).toBe(400);
+    expect((await request(app).post(url).set(auth).send({ innings: 1, over: '2', bucket: '0-5' })).status).toBe(400);
+    expect((await request(app).post(url).set(auth).send({ innings: 1, over: 2, bucket: '5-10' })).status).toBe(400);
+    const ok = await request(app).post(url).set(auth).send({ innings: 1, over: 2, bucket: '11+' });
+    expect(ok.status).toBe(201);
+    const locked = await request(app).post(url).set(auth).send({ innings: 1, over: 7, bucket: '11+' });
+    expect(locked.status).toBe(409);
+    expect(locked.body).toMatchObject({ code: 'LOCKED', open: { innings: 1, over: 8 } });
+  });
+
+  it('leaderboard is public', async () => {
+    const res = await request(makeApp().app).get('/api/matches/demo/leaderboard');
+    expect(res.status).toBe(200);
+    expect(res.body[0]).toMatchObject({ rank: 1, points: 10 });
+  });
+
+  it('chat: 201 and broadcast, 422 when blocked, 429 on the 6th in 10 s', async () => {
+    const { app, publish } = makeApp();
+    const url = '/api/matches/demo/chat';
+    const auth = { Authorization: `Bearer ${fan}` };
+    expect((await request(app).post(url).send({ text: 'hi' })).status).toBe(401);
+    expect((await request(app).post(url).set(auth).send({ text: '   ' })).status).toBe(400);
+    const ok = await request(app).post(url).set(auth).send({ text: 'What a six!' });
+    expect(ok.status).toBe(201);
+    expect(publish).toHaveBeenCalledWith(expect.objectContaining({ type: 'chat', text: 'What a six!' }));
+    const bad = await request(app).post(url).set(auth).send({ text: 'umpire is a bastard' });
+    expect(bad.status).toBe(422);
+    expect(publish).toHaveBeenCalledTimes(1); // blocked messages are never broadcast
+    for (let i = 0; i < 3; i += 1) expect((await request(app).post(url).set(auth).send({ text: `msg ${i}` })).status).toBe(201);
+    const limited = await request(app).post(url).set(auth).send({ text: 'one too many' });
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
   });
 });
