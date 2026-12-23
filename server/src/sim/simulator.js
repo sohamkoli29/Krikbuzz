@@ -4,7 +4,7 @@
 // anything slow (AI commentary, day 24) runs afterwards, never in front of it.
 import { initialState, nextBall } from './engine.js';
 
-export function createSimulator({ matchId, tickMs, oversPerInnings, loadState, saveBall, publish, rng = Math.random }) {
+export function createSimulator({ matchId, tickMs, oversPerInnings, loadState, saveBall, publish, onEvents = () => {}, rng = Math.random }) {
   let state = null;
   let timer = null;
   let running = false;
@@ -27,11 +27,12 @@ export function createSimulator({ matchId, tickMs, oversPerInnings, loadState, s
     busy = true;
     try {
       const { ball, state: next } = nextBall(state, rng);
-      const stored = await saveBall(matchId, ball, next);
+      const { ball: stored, events } = await saveBall(matchId, ball, next);
       state = next;
       ballsBowled += 1;
       lastError = null;
-      publish(stored);
+      publish(stored); // the ball goes out first, before anything else
+      if (events.length) onEvents(events);
       return stored;
     } catch (err) {
       lastError = err.message;
@@ -56,6 +57,7 @@ export function createSimulator({ matchId, tickMs, oversPerInnings, loadState, s
   }
 
   return {
+    // Safe to call again after stop(): it reloads the latest saved state.
     async start() {
       await init();
       running = true;

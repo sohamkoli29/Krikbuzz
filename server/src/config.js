@@ -38,5 +38,7 @@ export const config = {
     // Clamp to the contract: never slower than one ball every 3 s.
     tickMs: Math.min(Math.max(int('SIM_TICK_MS', 2000), 250), 3000),
     oversPerInnings: Math.min(Math.max(int('SIM_OVERS_PER_INNINGS', 3), 1), 20),
+    // Old match cycles to keep in the DB (each cycle is ~40 balls).
+    keepCycles: Math.max(int('SIM_KEEP_CYCLES', 200), 5),
   },
 };

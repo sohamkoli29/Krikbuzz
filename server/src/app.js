@@ -19,10 +19,13 @@ export function createApp(deps) {
 
   // Single origin: the same server serves the built React app.
   if (existsSync(CLIENT_DIST)) {
+    // Vite puts a content hash in every file name under /assets, so those can
+    // be cached for a year. index.html is never cached, so a deploy shows at once.
+    app.use('/assets', express.static(`${CLIENT_DIST}/assets`, { immutable: true, maxAge: '1y' }));
     app.use(express.static(CLIENT_DIST, { index: false, maxAge: '1h' }));
     // SPA fallback: any other GET returns index.html so client routes work on refresh.
     app.use((req, res, next) => {
-      if (req.method !== 'GET' || req.path.startsWith('/ws')) return next();
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/ws')) return next();
       res.sendFile('index.html', { root: CLIENT_DIST, maxAge: 0 });
     });
   }
