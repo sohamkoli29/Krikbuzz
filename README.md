@@ -24,3 +24,9 @@ npm run dev                   # server on :4000, client on :5173
 Open http://localhost:5173. Tests: `npm test`. Realtime check: `node scripts/ws-check.js http://localhost:4000 50 15`.
 
 Production: `npm run build && npm start`, then everything is on http://localhost:4000.
+
+Contract smoke test against any copy: `npm run smoke -- http://localhost:4000` (or the live link).
+
+## Deploy
+
+One Docker image (`Dockerfile`) serves the client, `/api` and `/ws`. `railway.json` configures Railway: Dockerfile build, health check on `/api/health`, restart on failure. Set `DATABASE_URL`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `NODE_ENV=production` on the host. Only one process runs the simulator at a time (Postgres advisory lock), so rolling deploys never bowl two balls at once.
