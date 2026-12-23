@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { BUCKETS } from '../predictions/rules.js';
 
-// deps are injected so tests can swap the DB and simulator for fakes.
-export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simulators }) {
+const CHAT_MAX_LENGTH = 280;
+
+// deps are injected so tests can swap the DB, simulator, chat and predictions for fakes.
+export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simulators, predictions, chat, publish }) {
   const router = Router();
 
   router.get('/', async (_req, res) => {
@@ -23,6 +26,62 @@ export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simul
     const since = Number(raw);
     if (!Number.isSafeInteger(since)) return res.status(400).json({ error: 'since is too large' });
     res.json({ balls: await fetchBallsSince(req.params.id, since) });
+  });
+
+  // ---- Predictions ----
+  // Body: { innings, over, bucket }. `over` is 0-based, like the ball's `over`.
+  router.post('/:id/predictions', requireAuth, async (req, res) => {
+    const { innings, over, bucket } = req.body ?? {};
+    if (![1, 2].includes(innings)) return res.status(400).json({ error: 'innings must be 1 or 2' });
+    if (!Number.isInteger(over) || over < 0 || over > 49) {
+      return res.status(400).json({ error: 'over must be an integer from 0' });
+    }
+    if (!BUCKETS.includes(bucket)) {
+      return res.status(400).json({ error: `bucket must be one of ${BUCKETS.join(', ')}` });
+    }
+    try {
+      const prediction = await predictions.place({ matchId: req.params.id, userId: req.user.id, innings, over, bucket });
+      return res.status(201).json({ prediction });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+      throw err;
+    }
+  });
+
+  // The logged-in fan's own recent predictions and results.
+  router.get('/:id/predictions/mine', requireAuth, async (req, res) => {
+    res.json({ predictions: await predictions.mine(req.params.id, req.user.id) });
+  });
+
+  router.get('/:id/leaderboard', async (req, res) => {
+    res.json(await predictions.leaderboard(req.params.id));
+  });
+
+  // ---- Chat ----
+  router.get('/:id/chat', async (req, res) => {
+    res.json({ messages: await chat.recent(req.params.id) });
+  });
+
+  // Order matters: validate -> rate limit (429) -> moderation (422) -> store -> broadcast.
+  // The rate limit runs before moderation, so a spammer can't make us pay for
+  // an LLM call on every message, and blocked attempts still use up the quota.
+  router.post('/:id/chat', requireAuth, async (req, res) => {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (!text || text.length > CHAT_MAX_LENGTH) {
+      return res.status(400).json({ error: `text must be 1 to ${CHAT_MAX_LENGTH} characters` });
+    }
+    const limit = chat.rateLimiter.check(`chat:${req.user.id}`);
+    if (!limit.allowed) {
+      res.set('Retry-After', String(Math.ceil(limit.retryAfterMs / 1000)));
+      return res.status(429).json({ error: 'Too many messages: 5 per 10 seconds', retryAfterMs: limit.retryAfterMs });
+    }
+    const verdict = await chat.moderate(text);
+    if (!verdict.allowed) {
+      return res.status(422).json({ error: 'Message blocked by moderation', reason: verdict.reason });
+    }
+    const message = await chat.save({ matchId: req.params.id, userId: req.user.id, text });
+    publish(message); // realtime: every fan of this match gets it over /ws
+    return res.status(201).json({ message });
   });
 
   // Admin only. Body (all optional): { action: "step" | "pause" | "resume" | "speed", tickMs }

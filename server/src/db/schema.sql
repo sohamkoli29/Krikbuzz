@@ -54,3 +54,34 @@ CREATE TABLE IF NOT EXISTS balls (
 INSERT INTO matches (id, title, team_a, team_b)
 VALUES ('demo', 'Mumbai Mavericks vs Chennai Chargers', 'Mumbai Mavericks', 'Chennai Chargers')
 ON CONFLICT (id) DO NOTHING;
+
+-- One row per fan per over. "cycle" is needed because the demo match loops:
+-- innings 1, over 0 happens again in every cycle.
+CREATE TABLE IF NOT EXISTS predictions (
+  id          BIGSERIAL PRIMARY KEY,
+  match_id    TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  cycle       INTEGER NOT NULL,
+  innings     SMALLINT NOT NULL CHECK (innings IN (1, 2)),
+  over        SMALLINT NOT NULL CHECK (over >= 0),
+  bucket      TEXT NOT NULL CHECK (bucket IN ('0-5', '6-10', '11+')),
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'scored', 'void')),
+  points      SMALLINT,
+  actual_runs SMALLINT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  scored_at   TIMESTAMPTZ,
+  UNIQUE (user_id, match_id, cycle, innings, over)   -- no double predictions
+);
+-- Scoring looks up the open predictions of one over.
+CREATE INDEX IF NOT EXISTS predictions_open_over_idx
+  ON predictions (match_id, cycle, innings, over) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS predictions_board_idx ON predictions (match_id, user_id);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id         BIGSERIAL PRIMARY KEY,
+  match_id   TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chat_messages_match_idx ON chat_messages (match_id, id DESC);

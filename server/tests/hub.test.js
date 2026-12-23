@@ -99,6 +99,17 @@ describe('ws hub', () => {
     }
   });
 
+  it('passes chat / over / leaderboard events through, also during a replay', async () => {
+    for (let s = 1; s <= 3; s += 1) bowl(s);
+    const { ws, received } = await connect('matchId=demo&since=0');
+    bus.emit('event', { type: 'chat', matchId: 'demo', text: 'hi' }); // arrives mid-replay
+    bus.emit('event', { type: 'chat', matchId: 'other', text: 'not for you' });
+    await sleep(150);
+    expect(received.map((m) => m.type)).toEqual(['ball', 'ball', 'ball', 'chat']);
+    expect(received.at(-1).text).toBe('hi');
+    ws.close();
+  });
+
   it('rejects an unknown match and a bad since', async () => {
     await expect(connect('matchId=nope')).rejects.toThrow('HTTP 404');
     await expect(connect('matchId=demo&since=abc')).rejects.toThrow('HTTP 400');

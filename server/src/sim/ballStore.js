@@ -1,4 +1,6 @@
 import { pool, withTransaction } from '../db/pool.js';
+import { overOutcome } from '../predictions/rules.js';
+import { scoreOver, voidRestOfInnings } from '../predictions/store.js';
 
 // DB row -> the JSON shape sent over REST and WebSocket.
 export function rowToBall(row) {
@@ -30,6 +32,9 @@ export function rowToBall(row) {
 // Store one ball and give it the next seq, atomically.
 // UPDATE ... RETURNING locks the match row until COMMIT, so two writers can
 // never get the same seq, and a failed insert rolls the counter back (no gaps).
+// If the ball ends an over, that over's predictions are scored in the SAME
+// transaction: scored exactly once, and only if the ball was really stored.
+// Returns { ball, events }: events are extra WebSocket messages to publish.
 export async function insertBall(matchId, ball, simState) {
   return withTransaction(async (db) => {
     const { rows: m } = await db.query(
@@ -51,7 +56,20 @@ export async function insertBall(matchId, ball, simState) {
         ball.shot?.angle ?? null, ball.shot?.distance ?? null, ball.score,
       ],
     );
-    return rowToBall(rows[0]);
+    const stored = rowToBall(rows[0]);
+
+    const events = [];
+    const { overEnded, inningsEnded } = overOutcome(ball, simState);
+    if (overEnded) {
+      const key = { matchId, cycle: ball.cycle, innings: ball.innings, over: ball.over };
+      const result = await scoreOver(db, key);
+      events.push({ type: 'over', matchId, seq, cycle: ball.cycle, innings: ball.innings, over: ball.over, ...result });
+    }
+    if (inningsEnded) {
+      await voidRestOfInnings(db, { matchId, cycle: ball.cycle, innings: ball.innings });
+      events.push({ type: 'innings', matchId, seq, cycle: ball.cycle, innings: ball.innings, score: ball.score });
+    }
+    return { ball: stored, events };
   });
 }
 
