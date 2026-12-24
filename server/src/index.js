@@ -3,7 +3,7 @@ import http from 'node:http';
 import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { migrate } from './db/migrate.js';
-import { ensureAdmin } from './auth/users.js';
+import { ensureAdmin, ensureDemoFan } from './auth/users.js';
 import { createApp } from './app.js';
 import { createHub } from './ws/hub.js';
 import { bus } from './events.js';
@@ -27,6 +27,7 @@ const DEMO_MATCH = 'demo';
 async function main() {
   await migrate();
   await ensureAdmin(config.admin);
+  const demoReady = await ensureDemoFan(config.demo, config.admin.email);
 
   const simulators = new Map();
   const publish = (evt) => bus.emit('event', evt); // any non-ball WebSocket message
@@ -67,6 +68,7 @@ async function main() {
     chat: { rateLimiter: chatLimiter, moderate, save: saveMessage, recent: recentMessages },
     ask,
     askLimiter,
+    demo: demoReady ? { email: config.demo.email, password: config.demo.password } : null,
   });
   const server = http.createServer(app);
   const hub = createHub({ server, path: '/ws', matchExists, fetchBallsSince, bus });

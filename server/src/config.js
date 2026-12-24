@@ -42,6 +42,13 @@ export const config = {
     password: env.ADMIN_PASSWORD || null,
     name: env.ADMIN_NAME || 'Match Admin',
   },
+  // Optional shared fan account for reviewers. Its email and password are
+  // shown on the sign-in sheet on purpose, so it must never be an admin.
+  demo: {
+    email: env.DEMO_EMAIL?.trim().toLowerCase() || null,
+    password: env.DEMO_PASSWORD || null,
+    name: env.DEMO_NAME || 'Demo Fan',
+  },
   sim: {
     enabled: env.RUN_SIMULATOR !== 'false',
     // Clamp to the contract: never slower than one ball every 3 s.
