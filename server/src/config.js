@@ -22,6 +22,15 @@ if (!jwtSecret) {
 }
 
 export const config = {
+  // LLM: any OpenAI-compatible chat API. Empty key = AI off, template / rule fallbacks only.
+  llm: {
+    baseUrl: (env.LLM_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/$/, ''),
+    apiKey: env.LLM_API_KEY || '',
+    model: env.LLM_MODEL || 'gemini-2.5-flash-lite',
+    reasoningEffort: env.LLM_REASONING_EFFORT ?? 'none',
+    dailyLimit: int('LLM_DAILY_LIMIT', 900),
+    commentaryPerMinute: int('LLM_COMMENTARY_PER_MIN', 8),
+  },
   isProd,
   port: int('PORT', 4000),
   databaseUrl: env.DATABASE_URL || 'postgres://krikbuzz:krikbuzz@localhost:5433/krikbuzz',
