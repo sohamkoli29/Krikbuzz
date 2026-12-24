@@ -129,3 +129,15 @@ describe('routes', () => {
     expect((await request(app).post('/api/matches/nope/ask').send({ question: 'a' })).status).toBe(404);
   });
 });
+
+describe('GET /api/demo-account', () => {
+  it('404 when no demo account is configured', async () => {
+    const { app } = makeApp();
+    await request(app).get('/api/demo-account').expect(404);
+  });
+  it('returns the demo fan login when configured', async () => {
+    const app = createApp({ demo: { email: 'demo@krikbuzz.dev', password: 'watchlive26' } });
+    const res = await request(app).get('/api/demo-account').expect(200);
+    expect(res.body).toEqual({ email: 'demo@krikbuzz.dev', password: 'watchlive26' });
+  });
+});

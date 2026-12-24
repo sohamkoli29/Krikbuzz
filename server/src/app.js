@@ -13,6 +13,11 @@ export function createApp(deps) {
   app.use(express.json({ limit: '10kb' }));
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  // Demo fan login for reviewers (only when DEMO_EMAIL / DEMO_PASSWORD are set).
+  app.get('/api/demo-account', (_req, res) => {
+    if (!deps?.demo) return res.status(404).json({ error: 'No demo account' });
+    return res.json({ email: deps.demo.email, password: deps.demo.password });
+  });
   app.use('/api/auth', authRouter);
   app.use('/api/matches', matchesRouter(deps));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
