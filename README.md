@@ -21,7 +21,7 @@ npm install
 npm run dev                   # server on :4000, client on :5173
 ```
 
-Open http://localhost:5173. Tests: `npm test`. Realtime check: `node scripts/ws-check.js http://localhost:4000 50 15`.
+Open http://localhost:5173. AI is optional: with `LLM_API_KEY` empty, commentary uses templates, moderation uses the blocklist and Ask the match uses rule-based answers. Add a Gemini key from https://aistudio.google.com/apikey to turn the LLM on. Tests: `npm test`. Realtime check: `node scripts/ws-check.js http://localhost:4000 50 15`.
 
 Production: `npm run build && npm start`, then everything is on http://localhost:4000.
 

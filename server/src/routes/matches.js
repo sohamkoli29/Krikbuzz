@@ -5,7 +5,7 @@ import { BUCKETS } from '../predictions/rules.js';
 const CHAT_MAX_LENGTH = 280;
 
 // deps are injected so tests can swap the DB, simulator, chat and predictions for fakes.
-export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simulators, predictions, chat, publish }) {
+export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simulators, predictions, chat, publish, ask, askLimiter }) {
   const router = Router();
 
   router.get('/', async (_req, res) => {
@@ -82,6 +82,22 @@ export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simul
     const message = await chat.save({ matchId: req.params.id, userId: req.user.id, text });
     publish(message); // realtime: every fan of this match gets it over /ws
     return res.status(201).json({ message });
+  });
+
+  // ---- Ask the match ----
+  // Public, limited per IP. Answers only from this match's computed facts.
+  router.post('/:id/ask', async (req, res) => {
+    const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    if (!question || question.length > 300) {
+      return res.status(400).json({ error: 'question must be 1 to 300 characters' });
+    }
+    const limit = askLimiter.check(`ask:${req.ip}`);
+    if (!limit.allowed) {
+      res.set('Retry-After', String(Math.ceil(limit.retryAfterMs / 1000)));
+      return res.status(429).json({ error: 'Too many questions, try again shortly', retryAfterMs: limit.retryAfterMs });
+    }
+    const { answer, source } = await ask.answer(req.params.id, question);
+    return res.json({ answer, source });
   });
 
   // Admin only. Body (all optional): { action: "step" | "pause" | "resume" | "speed", tickMs }
