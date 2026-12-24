@@ -30,6 +30,8 @@ function makeApp() {
       save: async ({ matchId, userId, text }) => ({ type: 'chat', matchId, id: 1, user: { id: userId, name: 'Fan' }, text }),
       recent: async () => [],
     },
+    ask: { answer: async (_id, q) => ({ answer: `echo: ${q}`, source: 'rules' }) },
+    askLimiter: createRateLimiter({ limit: 3, windowMs: 60_000 }),
   });
   return { app, sim, publish };
 }
@@ -111,5 +113,19 @@ describe('routes', () => {
     const limited = await request(app).post(url).set(auth).send({ text: 'one too many' });
     expect(limited.status).toBe(429);
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('ask: { answer }, 400 on a bad body, 429 when over the per-IP limit', async () => {
+    const { app } = makeApp();
+    const url = '/api/matches/demo/ask';
+    expect((await request(app).post(url).send({})).status).toBe(400);
+    expect((await request(app).post(url).send({ question: 'x'.repeat(301) })).status).toBe(400);
+    const ok = await request(app).post(url).send({ question: 'who is the top scorer?' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.answer).toBe('echo: who is the top scorer?');
+    await request(app).post(url).send({ question: 'a' });
+    await request(app).post(url).send({ question: 'b' });
+    expect((await request(app).post(url).send({ question: 'c' })).status).toBe(429);
+    expect((await request(app).post('/api/matches/nope/ask').send({ question: 'a' })).status).toBe(404);
   });
 });

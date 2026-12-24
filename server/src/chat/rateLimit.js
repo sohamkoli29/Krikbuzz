@@ -23,6 +23,13 @@ export function createRateLimiter({ limit, windowMs, now = Date.now }) {
     return { allowed: true, remaining: limit - list.length };
   }
 
+  // How many more would be allowed right now, without using one up.
+  function peek(key) {
+    const t = now();
+    const list = (hits.get(key) ?? []).filter((ts) => t - ts < windowMs);
+    return limit - list.length;
+  }
+
   // Forget users who have been quiet for a whole window (keeps memory flat).
   function sweep() {
     const t = now();
@@ -31,5 +38,5 @@ export function createRateLimiter({ limit, windowMs, now = Date.now }) {
     }
   }
 
-  return { check, sweep, size: () => hits.size };
+  return { check, peek, sweep, size: () => hits.size };
 }

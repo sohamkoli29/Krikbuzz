@@ -134,6 +134,12 @@ async function main() {
   }
   check('6th+ message within 10 s -> 429', codes.includes(429), codes.join(','));
 
+  // Ask the match: { answer }, grounded, refuses what the data can't answer.
+  const ask = await http('POST', '/api/matches/demo/ask', { body: { question: 'Who is the top scorer?' } });
+  check('POST ask -> { answer }', ask.status === 200 && typeof ask.json?.answer === 'string' && ask.json.answer.length > 0, ask.json?.answer);
+  const refuse = await http('POST', '/api/matches/demo/ask', { body: { question: 'What will the weather be tomorrow?' } });
+  check('ask refuses what the data cannot answer', refuse.status === 200 && /only answer|doesn't cover|can't|cannot/i.test(refuse.json?.answer ?? ''), refuse.json?.answer);
+
   if (process.env.SMOKE_ADMIN_EMAIL) {
     const admin = await http('POST', '/api/auth/login', {
       body: { email: process.env.SMOKE_ADMIN_EMAIL, password: process.env.SMOKE_ADMIN_PASSWORD },

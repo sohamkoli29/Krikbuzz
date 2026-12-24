@@ -81,3 +81,23 @@ export async function fetchBallsSince(matchId, since) {
   );
   return rows.map(rowToBall);
 }
+
+// Commentary arrives after the ball was published; store it on the ball row
+// so reconnecting fans get it in their replay.
+export async function saveCommentary(matchId, seq, text) {
+  await pool.query('UPDATE balls SET commentary = $3 WHERE match_id = $1 AND seq = $2', [matchId, seq, text]);
+}
+
+// Everything "Ask the match" needs: the current match cycle's balls in order,
+// plus the overs per innings and the title.
+export async function loadMatchForAsk(matchId) {
+  const { rows: m } = await pool.query('SELECT title, sim_state FROM matches WHERE id = $1', [matchId]);
+  if (!m.length) return null;
+  const { rows } = await pool.query(
+    `SELECT * FROM balls WHERE match_id = $1
+       AND cycle = (SELECT max(cycle) FROM balls WHERE match_id = $1)
+     ORDER BY seq`,
+    [matchId],
+  );
+  return { title: m[0].title, oversPerInnings: m[0].sim_state?.oversPerInnings ?? 3, balls: rows.map(rowToBall) };
+}
