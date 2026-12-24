@@ -43,3 +43,22 @@ export async function ensureAdmin({ email, password, name }) {
     );
   }
 }
+
+// Shared demo fan for reviewers, created from env on boot. It is always a
+// plain fan: if the email is the admin's, it is skipped, because the
+// password is shown publicly on the sign-in sheet.
+export async function ensureDemoFan({ email, password, name }, adminEmail) {
+  if (!email || !password) return false;
+  if (email === adminEmail) {
+    console.warn('[auth] DEMO_EMAIL is the admin email, demo account skipped');
+    return false;
+  }
+  const hash = await bcrypt.hash(password, BCRYPT_COST);
+  const existing = await findUserByEmail(email);
+  if (existing) {
+    await pool.query(`UPDATE users SET password_hash = $1, role = 'fan' WHERE id = $2`, [hash, existing.id]);
+  } else {
+    await pool.query(`INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, $3, 'fan')`, [email, hash, name]);
+  }
+  return true;
+}

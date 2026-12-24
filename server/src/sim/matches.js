@@ -30,6 +30,7 @@ export async function listMatches() {
     innings: r.innings,
     battingTeam: r.batting_team,
     score: r.score,
+    oversPerInnings: r.sim_state?.oversPerInnings ?? null,
     // The over fans can predict right now ({ cycle, innings, over }), or null.
     predictionOpen: openOver(r.sim_state),
   }));
