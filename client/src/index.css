@@ -303,6 +303,38 @@ input:focus-visible { outline-offset: 0; border-color: var(--sodium); }
 .demo-cred code { font-family: inherit; font-weight: 600; user-select: all; }
 .btn-demo { margin-top: 10px; width: 100%; background: var(--cream); border-color: var(--cream); color: var(--night); }
 
+/* ---------- header icons, toast ---------- */
+.icon-btn {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0;
+  border-radius: var(--r-sm); border: 1px solid var(--line); background: transparent; color: var(--cream);
+}
+.icon-btn:hover:not(:disabled) { border-color: var(--muted); }
+.icon-btn.is-on { color: var(--sodium); border-color: var(--sodium); }
+.mic.is-on { color: #fff; background: var(--leather); border-color: var(--leather); }
+.toast {
+  position: fixed; left: 50%; bottom: calc(var(--tabbar) + 16px); translate: -50% 0; z-index: 30;
+  width: min(92vw, 420px); padding: 10px 14px; border-radius: var(--r-sm);
+  background: var(--cream); color: var(--night); font-weight: 500; box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+}
+@media (min-width: 1024px) { .toast { bottom: 24px; } }
+
+/* ---------- offline (PWA) ---------- */
+.offline-note {
+  grid-column: 1 / -1; padding: 10px 14px; border-radius: var(--r-sm);
+  background: rgb(242 179 61 / 0.14); border: 1px solid rgb(242 179 61 / 0.5); color: var(--cream);
+}
+.conn-offline .conn-dot { background: var(--leather-2); }
+.is-stale .board { filter: saturate(0.4); }
+.is-stale .board-score { color: #cfc8b4; }
+
+/* ---------- innings summary (G2) ---------- */
+.summary { margin-bottom: 14px; padding: 14px 16px; border-radius: var(--r-md); background: var(--night-2); border: 1px solid var(--line); border-left: 4px solid var(--sodium); }
+.summary-title { font-family: var(--display); font-weight: 700; font-size: 1.35rem; }
+.summary-head { margin: 4px 0 8px; font-size: 1.02rem; max-width: 62ch; }
+.summary-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; color: #d9d2bd; }
+.summary-list li { position: relative; padding-left: 16px; }
+.summary-list li::before { content: ''; position: absolute; left: 0; top: 0.6em; width: 8px; height: 3px; border-radius: 2px; background: var(--sodium); }
+
 /* ---------- loading / error ---------- */
 .state { max-width: 640px; margin: 0 auto; padding: 20px 14px; display: flex; flex-direction: column; gap: 14px; }
 .state-title { font-family: var(--display); font-size: 2rem; }

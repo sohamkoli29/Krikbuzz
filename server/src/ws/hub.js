@@ -49,11 +49,72 @@ export function createHub({ server, path = '/ws', matchExists, fetchBallsSince, 
   // Balls go out strictly in seq order with no duplicates.
   // Other message types (commentary, chat, ...) are always passed through.
   function deliver(client, msg) {
-    if (msg.seq !== undefined && msg.kind === 'ball') {
+    if (msg.kind === 'ball') {
       if (client.lastSeq !== null && msg.seq <= client.lastSeq) return;
+      if (client.lastSeq !== null && msg.seq > client.lastSeq + 1) {
+        // A gap: a ball never reached this instance (e.g. a Redis message
+        // lost while its subscriber reconnected). Hold this one back and
+        // fetch the missing balls from Postgres first.
+        client.buffer.push(msg);
+        catchUp(client);
+        return;
+      }
       client.lastSeq = msg.seq;
     }
     send(client, msg.data);
+  }
+
+  // Replay from Postgres, then flush what arrived meanwhile.
+  // Used on connect (since=N) and whenever a live ball shows a seq gap.
+  async function catchUp(client) {
+    if (client.catchingUp) return;
+    client.catchingUp = true;
+    client.replaying = true; // live messages go to client.buffer for now
+    try {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const missed = await fetchBallsSince(client.matchId, client.lastSeq);
+        for (const ball of missed) {
+          if (client.ws.readyState !== WebSocket.OPEN) return;
+          if (ball.seq <= client.lastSeq) continue;
+          client.lastSeq = ball.seq;
+          send(client, JSON.stringify(ball));
+        }
+        // Synchronous flush: nothing can slip in between this loop and
+        // switching the socket back to live.
+        const buf = client.buffer;
+        client.buffer = [];
+        const gapAt = buf.findIndex((m) => m.kind === 'ball' && m.seq > client.lastSeq + 1);
+        const ready = gapAt === -1 ? buf : buf.slice(0, gapAt);
+        for (const m of ready) {
+          if (m.kind === 'ball') {
+            if (m.seq <= client.lastSeq) continue;
+            client.lastSeq = m.seq;
+          }
+          send(client, m.data);
+        }
+        if (gapAt === -1) {
+          client.replaying = false;
+          return;
+        }
+        client.buffer = buf.slice(gapAt); // still a gap: fetch again
+      }
+      // The gap is not in the DB either (pruned): accept it rather than stall.
+      const rest = client.buffer;
+      client.buffer = [];
+      client.replaying = false;
+      for (const m of rest) {
+        if (m.kind === 'ball') {
+          if (m.seq <= client.lastSeq) continue;
+          client.lastSeq = m.seq;
+        }
+        send(client, m.data);
+      }
+    } catch (err) {
+      console.error('[ws] replay failed', err.message);
+      client.ws.close(1011, 'replay failed');
+    } finally {
+      client.catchingUp = false;
+    }
   }
 
   // Called for every published event. Serialised ONCE, then fanned out.
@@ -79,6 +140,7 @@ export function createHub({ server, path = '/ws', matchExists, fetchBallsSince, 
       lastSeq: since, // null = live only, no replay
       replaying: since !== null,
       buffer: [],
+      catchingUp: false,
       alive: true,
     };
     ws.on('pong', () => {
@@ -91,22 +153,7 @@ export function createHub({ server, path = '/ws', matchExists, fetchBallsSince, 
 
     join(client); // step 1: subscribe first (buffering while replaying)
     if (since === null) return;
-
-    try {
-      const missed = await fetchBallsSince(matchId, since); // step 2
-      for (const ball of missed) {
-        if (ws.readyState !== WebSocket.OPEN) return;
-        deliver(client, { kind: 'ball', seq: ball.seq, data: JSON.stringify(ball) });
-      }
-      // step 3 + 4: this loop is synchronous, so no new event can slip in
-      // between flushing the buffer and switching the socket to live.
-      for (const msg of client.buffer) deliver(client, msg);
-      client.buffer = [];
-      client.replaying = false;
-    } catch (err) {
-      console.error('[ws] replay failed', err.message);
-      ws.close(1011, 'replay failed');
-    }
+    await catchUp(client); // steps 2-4
   }
 
   server.on('upgrade', async (req, socket, head) => {

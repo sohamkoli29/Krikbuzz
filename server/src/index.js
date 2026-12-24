@@ -21,6 +21,15 @@ import { createBudget } from './llm/budget.js';
 import { createCommentary } from './commentary/service.js';
 import { createAsk } from './ask/service.js';
 import { loadMatchForAsk, saveCommentary } from './sim/ballStore.js';
+import { createBridge } from './scale/bridge.js';
+import { createRedisRateLimiter } from './scale/redisRateLimit.js';
+import { startPresence } from './scale/presence.js';
+import { createSummary } from './summary/service.js';
+import { loadCycleBalls, recentSummaries, saveSummary } from './summary/store.js';
+import { createPush } from './push/service.js';
+import { listSubscriptions, removeSubscription, saveSubscription } from './push/store.js';
+import { hostname } from 'node:os';
+import { randomUUID } from 'node:crypto';
 
 const DEMO_MATCH = 'demo';
 
@@ -30,15 +39,28 @@ async function main() {
   const demoReady = await ensureDemoFan(config.demo, config.admin.email);
 
   const simulators = new Map();
-  const publish = (evt) => bus.emit('event', evt); // any non-ball WebSocket message
-  const chatLimiter = createRateLimiter({ limit: 5, windowMs: 10_000 });
-  const sweepTimer = setInterval(chatLimiter.sweep, 60_000);
-  sweepTimer.unref();
+  const instanceId = `${hostname()}-${process.pid}-${randomUUID().slice(0, 6)}`;
+
+  // G1: every WebSocket message goes through the bridge. Without REDIS_URL
+  // it is the in-process bus (one instance); with it, Redis pub/sub, so fans
+  // on every instance get every ball, chat line and leaderboard.
+  const bridge = await createBridge({ bus, redisUrl: config.redisUrl });
+  const publish = bridge.publish;
+  console.log(bridge.mode === 'redis' ? `[scale] redis on, instance ${instanceId}` : '[scale] single instance (no REDIS_URL)');
+
+  // Rate limits: in Redis when there is one (shared by all instances), in
+  // memory otherwise. The in-memory one is also the fallback if Redis fails.
+  const limiter = (limit, windowMs, prefix) => {
+    const local = createRateLimiter({ limit, windowMs });
+    setInterval(local.sweep, 60_000).unref();
+    return bridge.redis ? createRedisRateLimiter({ redis: bridge.redis, limit, windowMs, prefix, fallback: local }) : local;
+  };
+  const chatLimiter = limiter(5, 10_000, 'rl:chat');
 
   // ---- AI ----
   const llm = createLlm(config.llm);
   const budget = createBudget({
-    perMinute: { commentary: config.llm.commentaryPerMinute, moderation: 20, ask: 10 },
+    perMinute: { commentary: config.llm.commentaryPerMinute, moderation: 20, ask: 10, summary: 4 },
     daily: config.llm.dailyLimit,
     // Commentary stops using the LLM when the day's budget gets low, so Ask
     // and moderation (which a fan is waiting on) always have calls left.
@@ -55,8 +77,14 @@ async function main() {
     },
   });
   // Generous per IP (their test client may ask many times); the LLM budget is separate.
-  const askLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
-  setInterval(askLimiter.sweep, 60_000).unref();
+  const askLimiter = limiter(30, 60_000, 'rl:ask');
+
+  // Bonus: wicket push alerts (only when VAPID keys are set).
+  const push = createPush({
+    vapid: config.vapid,
+    store: { list: listSubscriptions, remove: removeSubscription },
+  });
+  console.log(push.enabled ? '[push] wicket alerts on' : '[push] off (no VAPID keys)');
 
   const app = createApp({
     listMatches,
@@ -69,6 +97,13 @@ async function main() {
     ask,
     askLimiter,
     demo: demoReady ? { email: config.demo.email, password: config.demo.password } : null,
+    summaries: { recent: recentSummaries },
+    push: {
+      push,
+      store: { save: saveSubscription, remove: removeSubscription },
+      limiter: limiter(10, 60_000, 'rl:push'),
+      matchExists,
+    },
   });
   const server = http.createServer(app);
   const hub = createHub({ server, path: '/ws', matchExists, fetchBallsSince, bus });
@@ -78,10 +113,15 @@ async function main() {
   const commentary = createCommentary({
     llm,
     budget,
-    hasListeners: (matchId) => hub.clientCount(matchId) > 0,
+    hasListeners: (matchId) => presence.total(matchId) > 0,
     saveCommentary,
     publish,
   });
+  // Fans watching across all instances (just this one without Redis).
+  const presence = startPresence({ redis: bridge.redis, instanceId, countLocal: (m) => hub.clientCount(m), matchIds: [DEMO_MATCH] });
+
+  // G2: when an innings ends, summarise it (off the ball path).
+  const summary = createSummary({ llm, budget, loadBalls: loadCycleBalls, saveSummary, publish });
 
   let leader = null;
   let stopPrune = () => {};
@@ -93,13 +133,17 @@ async function main() {
       loadState: loadSimState,
       saveBall: insertBall,
       publish: (ball) => {
-        bus.emit('ball', ball); // fans get the ball now...
+        publish(ball); // fans on every instance get the ball now...
         commentary.onBall(ball); // ...and its commentary line a moment later
+        push.onBall(ball); // wicket alerts, fire-and-forget
       },
       // Over results / innings ends from the ball's transaction. After an over
       // is scored, push the fresh leaderboard to every fan of the match.
       onEvents: (events) => {
-        for (const evt of events) publish(evt);
+        for (const evt of events) {
+          publish(evt);
+          if (evt.type === 'innings') summary.onInnings(evt);
+        }
         if (events.some((e) => e.type === 'over')) {
           getLeaderboard(DEMO_MATCH, 10)
             .then((leaderboard) => publish({ type: 'leaderboard', matchId: DEMO_MATCH, leaderboard }))
@@ -133,9 +177,11 @@ async function main() {
     console.log('[server] shutting down');
     for (const sim of simulators.values()) sim.stop();
     stopPrune();
+    presence.stop();
     hub.close();
     server.close(async () => {
       await leader?.stop(); // free the lock so the next instance takes over at once
+      await bridge.close();
       await pool.end().catch(() => {});
       process.exit(0);
     });

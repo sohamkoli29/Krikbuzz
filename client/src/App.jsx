@@ -12,9 +12,12 @@ import PredictPanel from './components/PredictPanel.jsx';
 import Chat from './components/Chat.jsx';
 import Ask from './components/Ask.jsx';
 import AuthSheet from './components/AuthSheet.jsx';
+import AlertsButton from './components/AlertsButton.jsx';
+import SummaryCard from './components/SummaryCard.jsx';
 
 const MATCH_ID = 'demo';
-const CONN_LABEL = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting' };
+const CONN_LABEL = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting', offline: 'Offline' };
+const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 function useWide() {
   const q = '(min-width: 1024px)';
@@ -66,6 +69,19 @@ export default function App() {
   const wide = useWide();
   const [tab, setTab] = useState('feed');
   const [auth, setAuth] = useState(null); // reason string when the sheet is open
+  const [toast, setToast] = useState(null);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const offline = m.status === 'offline';
+  // Latest summary that is still relevant: this match's, or the previous
+  // match's result while the next match's first innings is on.
+  const s0 = m.summaries[0] ?? null;
+  const cur = m.balls.at(-1);
+  const summary =
+    s0 && cur && (s0.cycle === cur.cycle || (s0.innings === 2 && s0.cycle === cur.cycle - 1 && cur.innings === 1)) ? s0 : null;
   const current = m.balls.at(-1) ?? null;
 
   // The feed lives in its own column on desktop.
@@ -84,6 +100,7 @@ export default function App() {
   const panel = {
     feed: (
       <>
+        <SummaryCard summary={summary} />
         <WagonWheel balls={m.balls} current={current} />
         <h2 className="section-title">Ball by ball</h2>
         <Feed balls={m.balls} commentary={m.commentary} />
@@ -93,6 +110,9 @@ export default function App() {
     chat: <Chat matchId={MATCH_ID} messages={m.chat} onSent={m.addChat} onNeedAuth={needAuth} />,
     ask: <Ask matchId={MATCH_ID} />,
   }[tab];
+  const offlinePanel = (
+    <p className="empty">Predictions, chat and Ask need a connection. They come back when you're online.</p>
+  );
 
   return (
     <div className="app">
@@ -107,6 +127,7 @@ export default function App() {
           <span className="conn-dot" aria-hidden="true" />
           {CONN_LABEL[m.conn]}
         </p>
+        <AlertsButton matchId={MATCH_ID} onMessage={setToast} />
         {user ? (
           <button className="btn-ghost" onClick={logout} title={`Signed in as ${user.name}`}>
             Sign out
@@ -136,14 +157,19 @@ export default function App() {
         </main>
       )}
 
-      {m.status === 'ready' && (
+      {(m.status === 'ready' || offline) && (
         <main id="main" className="layout">
           <h1 className="sr-only">{m.match.title}</h1>
           {/* One short spoken line per ball for screen readers */}
           <p className="sr-only" aria-live="polite">
             {current ? spokenBall(current) : ''}
           </p>
-          <div className="col-board">
+          {offline && (
+            <p className="offline-note" role="status">
+              You're offline. This is the score saved at {clock(m.savedAt)}, not the live score. It updates by itself when you're back online.
+            </p>
+          )}
+          <div className={`col-board ${offline ? 'is-stale' : ''}`}>
             <div className="board-wrap">
               <Scoreboard ball={current} match={m.match} />
               <Burst ball={current} />
@@ -154,6 +180,7 @@ export default function App() {
           </div>
           {wide && (
             <section className="col-feed" aria-labelledby="feed-title">
+              <SummaryCard summary={summary} />
               <h2 id="feed-title" className="section-title">
                 Ball by ball
               </h2>
@@ -163,12 +190,17 @@ export default function App() {
           <div className="col-side">
             <Tabs tabs={tabs} active={tab} onChange={setTab} />
             <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="panel" tabIndex={0}>
-              {panel}
+              {offline && tab !== 'feed' ? offlinePanel : panel}
             </div>
           </div>
         </main>
       )}
 
+      {toast && (
+        <p className="toast" role="status">
+          {toast}
+        </p>
+      )}
       {auth !== null && <AuthSheet reason={auth} onClose={() => setAuth(null)} />}
     </div>
   );
