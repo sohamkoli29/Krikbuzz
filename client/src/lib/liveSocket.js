@@ -47,7 +47,7 @@ export function connectLive({ matchId, since, onBall, onEvent, onStatus }) {
     };
     ws.onclose = () => {
       if (closedByUs) return;
-      onStatus?.('reconnecting');
+      onStatus?.(navigator.onLine ? 'reconnecting' : 'offline');
       const delay = Math.min(10_000, 500 * 2 ** attempt) * (0.5 + Math.random() / 2);
       attempt += 1;
       retryTimer = setTimeout(open, delay);

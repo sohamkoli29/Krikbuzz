@@ -6,8 +6,8 @@
 // Unlike a fixed window (reset every 10 s), there is no burst at the edge:
 // 5 at 9.9 s and 5 more at 10.1 s is refused.
 //
-// In memory, so it is per server process. Day 26 (G1, two instances) moves
-// this to Redis so the limit holds across instances.
+// In memory, so it is per server process. With REDIS_URL set, scale/redisRateLimit.js
+// is used instead, so the limit holds across instances.
 export function createRateLimiter({ limit, windowMs, now = Date.now }) {
   const hits = new Map(); // key -> timestamps, oldest first
 

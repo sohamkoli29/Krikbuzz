@@ -85,3 +85,24 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS chat_messages_match_idx ON chat_messages (match_id, id DESC);
+
+-- G2: one AI/code summary per finished innings (late joiners read it via REST).
+CREATE TABLE IF NOT EXISTS innings_summaries (
+  match_id   TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  cycle      INTEGER NOT NULL,
+  innings    SMALLINT NOT NULL,
+  data       JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (match_id, cycle, innings)
+);
+
+-- Web Push subscriptions for wicket alerts. No login needed; the endpoint
+-- is the browser's own push address, unique per browser.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id         BIGSERIAL PRIMARY KEY,
+  endpoint   TEXT NOT NULL UNIQUE,
+  p256dh     TEXT NOT NULL,
+  auth       TEXT NOT NULL,
+  match_id   TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

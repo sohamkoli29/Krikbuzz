@@ -115,4 +115,17 @@ describe('ws hub', () => {
     await expect(connect('matchId=demo&since=abc')).rejects.toThrow('HTTP 400');
     await expect(connect('since=1')).rejects.toThrow('HTTP 400');
   });
+
+  it('fills a gap from the DB when a live ball never arrived (lost pub/sub message)', async () => {
+    bowl(1);
+    const fan = await connect('matchId=demo&since=0');
+    await sleep(150);
+    stored.push(ball(2)); // stored, but its publish was lost on the way
+    stored.push(ball(3));
+    bus.emit('ball', ball(3));
+    bowl(4);
+    await sleep(250);
+    expect(fan.received.filter((m) => m.type === 'ball').map((m) => m.seq)).toEqual([1, 2, 3, 4]);
+    fan.ws.close();
+  });
 });

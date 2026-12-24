@@ -20,6 +20,7 @@ export async function pruneOldCycles(matchId, keepCycles) {
     total += rowCount;
     if (rowCount < 5000) break;
   }
+  await pool.query('DELETE FROM innings_summaries WHERE match_id = $1 AND cycle < $2', [matchId, cutoff]);
   return total;
 }
 

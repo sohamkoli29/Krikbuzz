@@ -26,8 +26,10 @@ export const config = {
   llm: {
     baseUrl: (env.LLM_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/$/, ''),
     apiKey: env.LLM_API_KEY || '',
-    model: env.LLM_MODEL || 'gemini-2.5-flash-lite',
-    reasoningEffort: env.LLM_REASONING_EFFORT ?? 'none',
+    // Gemini 2.5 now only works for keys that used it before; new keys get 404.
+    model: env.LLM_MODEL || 'gemini-3.5-flash-lite',
+    // Gemini 3.x can't switch thinking off; 'low' is the cheapest/fastest level.
+    reasoningEffort: env.LLM_REASONING_EFFORT ?? 'low',
     dailyLimit: int('LLM_DAILY_LIMIT', 900),
     commentaryPerMinute: int('LLM_COMMENTARY_PER_MIN', 8),
   },
@@ -44,6 +46,14 @@ export const config = {
   },
   // Optional shared fan account for reviewers. Its email and password are
   // shown on the sign-in sheet on purpose, so it must never be an admin.
+  // G1: set to share live events and rate limits across instances.
+  redisUrl: env.REDIS_URL || null,
+  // Bonus: wicket push alerts. Generate with: npx web-push generate-vapid-keys
+  vapid: {
+    publicKey: env.VAPID_PUBLIC_KEY || null,
+    privateKey: env.VAPID_PRIVATE_KEY || null,
+    subject: env.VAPID_SUBJECT || 'mailto:admin@example.com',
+  },
   demo: {
     email: env.DEMO_EMAIL?.trim().toLowerCase() || null,
     password: env.DEMO_PASSWORD || null,

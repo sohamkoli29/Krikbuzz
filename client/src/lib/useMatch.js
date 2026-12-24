@@ -1,28 +1,36 @@
 // All live state for one match, in one reducer:
 // REST snapshot first (match, leaderboard, chat), then the WebSocket keeps it current.
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { api } from './api.js';
 import { connectLive } from './liveSocket.js';
+import { loadSnapshot, saveSnapshot } from './offline.js';
 
 const KEEP_BALLS = 150; // enough for a whole innings plus the feed; older ones are dropped
 const REPLAY_BALLS = 90; // on first load, ask the socket to replay this many recent balls
 
 const initial = {
-  status: 'loading', // loading | ready | error
+  status: 'loading', // loading | ready | offline | error
   error: null,
-  conn: 'connecting', // connecting | live | reconnecting
+  conn: 'connecting', // connecting | live | reconnecting | offline
   match: null,
   balls: [],
   commentary: {},
   leaderboard: [],
   chat: [],
   lastOver: null,
+  summaries: [],
+  savedAt: null, // when status is 'offline': time of the saved scorecard
 };
 
 function reducer(state, a) {
   switch (a.type) {
     case 'init':
-      return { ...state, status: 'ready', match: a.match, leaderboard: a.leaderboard, chat: a.chat };
+      return { ...state, status: 'ready', savedAt: null, balls: [], commentary: {}, match: a.match, leaderboard: a.leaderboard, chat: a.chat, summaries: a.summaries };
+    case 'offline':
+      // Saved scorecard from the last visit. Shown as "not live" by the UI.
+      return { ...initial, status: 'offline', conn: 'offline', ...a.snapshot, savedAt: a.snapshot.savedAt };
+    case 'summary':
+      return { ...state, summaries: [a.summary, ...state.summaries.filter((x) => !(x.cycle === a.summary.cycle && x.innings === a.summary.innings))].slice(0, 2) };
     case 'error':
       return { ...state, status: 'error', error: a.error };
     case 'conn':
@@ -51,6 +59,22 @@ function reducer(state, a) {
 export function useMatch(matchId) {
   const [state, dispatch] = useReducer(reducer, initial);
   const lastBall = useRef(null);
+  const [attempt, setAttempt] = useState(0); // bump to load again (back online)
+
+  // Offline -> try again as soon as the browser says the network is back.
+  useEffect(() => {
+    if (state.status !== 'offline' && state.status !== 'error') return undefined;
+    const retry = () => setAttempt((n) => n + 1);
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [state.status]);
+
+  // Keep a small copy of the scorecard for offline use (the PWA bonus).
+  useEffect(() => {
+    if (state.status === 'ready' && state.match && state.balls.length) {
+      saveSnapshot(matchId, { match: state.match, balls: state.balls, commentary: state.commentary, summaries: state.summaries });
+    }
+  }, [matchId, state.status, state.match, state.balls, state.commentary, state.summaries]);
 
   useEffect(() => {
     let stop = () => {};
@@ -66,15 +90,17 @@ export function useMatch(matchId) {
 
     (async () => {
       try {
-        const [list, leaderboard, chat] = await Promise.all([
+        const [list, leaderboard, chat, sums] = await Promise.all([
           api('/api/matches'),
           api(`/api/matches/${matchId}/leaderboard`),
           api(`/api/matches/${matchId}/chat`),
+          api(`/api/matches/${matchId}/summaries`).catch(() => ({ summaries: [] })),
         ]);
         const match = list.find((m) => m.id === matchId);
         if (!match) throw new Error('This match is not available.');
         if (cancelled) return;
-        dispatch({ type: 'init', match, leaderboard, chat: chat.messages });
+        lastBall.current = null;
+        dispatch({ type: 'init', match, leaderboard, chat: chat.messages, summaries: sums.summaries });
 
         stop = connectLive({
           matchId,
@@ -92,11 +118,18 @@ export function useMatch(matchId) {
             else if (msg.type === 'leaderboard') dispatch({ type: 'leaderboard', leaderboard: msg.leaderboard });
             else if (msg.type === 'chat') dispatch({ type: 'chat', message: msg });
             else if (msg.type === 'over') dispatch({ type: 'over', over: msg });
+            else if (msg.type === 'summary') dispatch({ type: 'summary', summary: msg });
             if (msg.type === 'over' || msg.type === 'innings') refreshMatch();
           },
         });
       } catch (err) {
-        if (!cancelled) dispatch({ type: 'error', error: err.message || 'Could not load the match.' });
+        if (cancelled) return;
+        // No network (TypeError from fetch, or the browser says offline):
+        // show the saved scorecard, clearly marked as not live.
+        const snapshot = loadSnapshot(matchId);
+        const noNetwork = !navigator.onLine || err instanceof TypeError;
+        if (noNetwork && snapshot) dispatch({ type: 'offline', snapshot });
+        else dispatch({ type: 'error', error: err.message || 'Could not load the match.' });
       }
     })();
 
@@ -104,7 +137,7 @@ export function useMatch(matchId) {
       cancelled = true;
       stop();
     };
-  }, [matchId]);
+  }, [matchId, attempt]);
 
   return { ...state, addChat: (message) => dispatch({ type: 'chat', message }) };
 }

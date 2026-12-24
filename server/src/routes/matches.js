@@ -5,7 +5,7 @@ import { BUCKETS } from '../predictions/rules.js';
 const CHAT_MAX_LENGTH = 280;
 
 // deps are injected so tests can swap the DB, simulator, chat and predictions for fakes.
-export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simulators, predictions, chat, publish, ask, askLimiter }) {
+export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simulators, predictions, chat, publish, ask, askLimiter, summaries }) {
   const router = Router();
 
   router.get('/', async (_req, res) => {
@@ -58,6 +58,12 @@ export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simul
   });
 
   // ---- Chat ----
+  // G2: the latest innings summaries (newest first), for fans who join late.
+  router.get('/:id/summaries', async (req, res) => {
+    if (!(await matchExists(req.params.id))) return res.status(404).json({ error: 'Match not found' });
+    res.json({ summaries: summaries ? await summaries.recent(req.params.id) : [] });
+  });
+
   router.get('/:id/chat', async (req, res) => {
     res.json({ messages: await chat.recent(req.params.id) });
   });
@@ -70,7 +76,7 @@ export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simul
     if (!text || text.length > CHAT_MAX_LENGTH) {
       return res.status(400).json({ error: `text must be 1 to ${CHAT_MAX_LENGTH} characters` });
     }
-    const limit = chat.rateLimiter.check(`chat:${req.user.id}`);
+    const limit = await chat.rateLimiter.check(`chat:${req.user.id}`);
     if (!limit.allowed) {
       res.set('Retry-After', String(Math.ceil(limit.retryAfterMs / 1000)));
       return res.status(429).json({ error: 'Too many messages: 5 per 10 seconds', retryAfterMs: limit.retryAfterMs });
@@ -91,7 +97,7 @@ export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simul
     if (!question || question.length > 300) {
       return res.status(400).json({ error: 'question must be 1 to 300 characters' });
     }
-    const limit = askLimiter.check(`ask:${req.ip}`);
+    const limit = await askLimiter.check(`ask:${req.ip}`);
     if (!limit.allowed) {
       res.set('Retry-After', String(Math.ceil(limit.retryAfterMs / 1000)));
       return res.status(429).json({ error: 'Too many questions, try again shortly', retryAfterMs: limit.retryAfterMs });
