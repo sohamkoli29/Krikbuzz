@@ -13,6 +13,7 @@ import Ask from './components/Ask.jsx';
 import AuthSheet from './components/AuthSheet.jsx';
 import AlertsButton from './components/AlertsButton.jsx';
 import SummaryCard from './components/SummaryCard.jsx';
+import Manhattan from './components/Manhattan.jsx';
 
 const MATCH_ID = 'demo';
 const CONN_LABEL = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting', offline: 'Offline' };
@@ -104,7 +105,10 @@ export default function App() {
     feed: (
       <>
         <SummaryCard summary={summary} />
-        <WagonWheel balls={m.balls} current={current} />
+        <div className="charts">
+          <WagonWheel balls={m.balls} current={current} />
+          <Manhattan balls={m.balls} current={current} oversPerInnings={m.match?.oversPerInnings} />
+        </div>
         <h2 className="section-title">Ball by ball</h2>
         <Feed balls={m.balls} commentary={m.commentary} />
       </>
@@ -178,7 +182,12 @@ export default function App() {
             </div>
             <OverStrip balls={m.balls} current={current} />
             {/* On phones the wheel sits at the top of the Live tab, so Predict/Chat/Ask start above the fold */}
-            {wide && <WagonWheel balls={m.balls} current={current} />}
+            {wide && (
+              <div className="charts">
+                <WagonWheel balls={m.balls} current={current} />
+                <Manhattan balls={m.balls} current={current} oversPerInnings={m.match?.oversPerInnings} />
+              </div>
+            )}
           </div>
           {wide && (
             <section className="col-feed" aria-labelledby="feed-title">
@@ -191,7 +200,7 @@ export default function App() {
           )}
           <div className="col-side">
             <Tabs tabs={tabs} active={tab} onChange={setTab} />
-            <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="panel" tabIndex={0}>
+            <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className={`panel panel-${tab}`} tabIndex={0}>
               {offline && tab !== 'feed' ? offlinePanel : panel}
             </div>
           </div>

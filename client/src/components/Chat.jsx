@@ -68,13 +68,18 @@ export default function Chat({ matchId, messages, onSent, onNeedAuth }) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {messages.length === 0 && <li className="empty">No messages yet. Say something about the last over.</li>}
+        {messages.length === 0 && <li className="empty">The stands are quiet. Say something about the last over.</li>}
         {messages.map((m) => (
           <li key={m.id} className={`msg ${m.user.id === user?.id ? 'is-mine' : ''}`}>
-            <p className="msg-meta">
-              <strong>{m.user.name}</strong> <time dateTime={m.ts}>{time(m.ts)}</time>
-            </p>
-            <p className="msg-text">{m.text}</p>
+            <span className="msg-plate" aria-hidden="true">
+              {(m.user.name || '?').trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="msg-body">
+              <p className="msg-meta">
+                <strong>{m.user.name}</strong> <time dateTime={m.ts}>{time(m.ts)}</time>
+              </p>
+              <p className="msg-text">{m.text}</p>
+            </div>
           </li>
         ))}
       </ol>
