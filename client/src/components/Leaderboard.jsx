@@ -1,16 +1,17 @@
-// Live top 10. Motion's `layout` slides a row to its new place when ranks change.
+// Live top 10, styled as a pavilion honours board: gilt lettering on a dark
+// panel. Motion's `layout` slides a name to its new place when ranks change.
 import { motion } from 'motion/react';
 
 export default function Leaderboard({ rows, meId }) {
   return (
     <section aria-labelledby="lb-title">
-      <h3 id="lb-title" className="section-title">
-        Leaderboard
+      <h3 id="lb-title" className="honours-title">
+        Honours board
       </h3>
       {rows.length === 0 ? (
-        <p className="empty">No points yet. The first finished over puts names here.</p>
+        <p className="empty">No names yet. Call an over right and yours goes up first.</p>
       ) : (
-        <ol className="lb">
+        <ol className="honours">
           {rows.slice(0, 10).map((r) => (
             <motion.li
               layout

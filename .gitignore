@@ -19,3 +19,6 @@ Thumbs.db
 
 # Private planning notes (project brief stays local, not in the public repo)
 /doc/
+
+# local Redis snapshot
+dump.rdb

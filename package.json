@@ -17,7 +17,8 @@
     "start": "npm start -w server",
     "test": "npm test -w server",
     "smoke": "node scripts/smoke.js",
-    "ws-check": "node scripts/ws-check.js"
+    "ws-check": "node scripts/ws-check.js",
+    "scale-check": "node scripts/scale-check.js"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

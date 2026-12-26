@@ -2,12 +2,12 @@
 // Commentary can arrive a moment after its ball (the AI runs after publish),
 // so the line fades in when it lands.
 import { AnimatePresence, motion } from 'motion/react';
-import { ballCode, ballKind, ballLabel } from '../lib/cricket.js';
+import { ballKind, ballLabel, scoreMark } from '../lib/cricket.js';
 
 export default function Feed({ balls, commentary }) {
   const recent = balls.slice(-40).reverse();
   if (!recent.length) {
-    return <p className="empty">The feed fills in as soon as the first ball is bowled.</p>;
+    return <p className="empty">Nothing bowled yet. Each ball lands here with a line of commentary.</p>;
   }
   return (
     <ol className="feed" aria-label="Ball by ball">
@@ -24,7 +24,7 @@ export default function Feed({ balls, commentary }) {
               transition={{ duration: 0.25 }}
             >
               <span className="feed-over">{ballLabel(b)}</span>
-              <span className={`chip chip-${ballKind(b)}`}>{ballCode(b)}</span>
+              <span className={`cell mark-${ballKind(b)}`}>{scoreMark(b)}</span>
               <div className="feed-body">
                 <p className="feed-who">
                   {b.bowler} to {b.batter}

@@ -19,7 +19,7 @@ export default function SummaryCard({ summary }) {
           <li key={h}>{h}</li>
         ))}
       </ol>
-      <p className="answer-src">{summary.source === 'ai' ? 'Worded by AI from the scorecard' : 'From the scorecard'}</p>
+      <p className="src">{summary.source === 'ai' ? 'Worded by AI from the scorebook' : 'From the scorebook'}</p>
     </motion.section>
   );
 }
