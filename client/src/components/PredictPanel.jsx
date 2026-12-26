@@ -100,8 +100,7 @@ export default function PredictPanel({ match, lastOver, leaderboard, onNeedAuth 
               Runs in over {overNumber(open.over)}?
             </h2>
             <p className="muted predict-sub">
-              {open.innings === 2 ? 'Second innings' : 'First innings'}. Exact bucket scores 10, the next one over scores 3.
-              Closes on the first ball.
+              Pick a range. Spot on scores 10, one range out scores 3. Locks on the over's first ball.
             </p>
             <div className="buckets" role="group" aria-label="Choose a run range">
               {BUCKETS.map((b) => {
@@ -165,7 +164,7 @@ export default function PredictPanel({ match, lastOver, leaderboard, onNeedAuth 
                 </span>
                 <span>
                   {bucketLabel(p.bucket)}
-                  {p.actualRuns !== null && p.actualRuns !== undefined && <span className="muted"> · went for {p.actualRuns}</span>}
+                  {p.actualRuns !== null && p.actualRuns !== undefined && <span className="muted">, went for {p.actualRuns}</span>}
                 </span>
                 <strong>{p.status === 'void' ? 'void' : `+${p.points}`}</strong>
               </li>

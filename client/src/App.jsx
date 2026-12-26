@@ -6,7 +6,6 @@ import { spokenBall } from './lib/cricket.js';
 import Scoreboard from './components/Scoreboard.jsx';
 import OverStrip from './components/OverStrip.jsx';
 import WagonWheel from './components/WagonWheel.jsx';
-import Burst from './components/Burst.jsx';
 import Feed from './components/Feed.jsx';
 import PredictPanel from './components/PredictPanel.jsx';
 import Chat from './components/Chat.jsx';
@@ -76,13 +75,17 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
   const offline = m.status === 'offline';
+  const current = m.balls.at(-1) ?? null;
+  // A short buzz on phones for a wicket that just happened (not for replays).
+  useEffect(() => {
+    if (current?.wicket && Date.now() - Date.parse(current.ts) < 4000) navigator.vibrate?.(120);
+  }, [current]);
   // Latest summary that is still relevant: this match's, or the previous
   // match's result while the next match's first innings is on.
   const s0 = m.summaries[0] ?? null;
-  const cur = m.balls.at(-1);
+  const cur = current;
   const summary =
     s0 && cur && (s0.cycle === cur.cycle || (s0.innings === 2 && s0.cycle === cur.cycle - 1 && cur.innings === 1)) ? s0 : null;
-  const current = m.balls.at(-1) ?? null;
 
   // The feed lives in its own column on desktop.
   useEffect(() => {
@@ -171,8 +174,7 @@ export default function App() {
           )}
           <div className={`col-board ${offline ? 'is-stale' : ''}`}>
             <div className="board-wrap">
-              <Scoreboard ball={current} match={m.match} />
-              <Burst ball={current} />
+              <Scoreboard ball={current} balls={m.balls} match={m.match} />
             </div>
             <OverStrip balls={m.balls} current={current} />
             {/* On phones the wheel sits at the top of the Live tab, so Predict/Chat/Ask start above the fold */}
