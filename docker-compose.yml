@@ -10,5 +10,10 @@ services:
       - "5433:5432"   # 5433 on the host, so it never clashes with a locally installed Postgres
     volumes:
       - krikbuzz-db:/var/lib/postgresql/data
+  # Only needed to try G1 (two instances). The app runs fine without it.
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
 volumes:
   krikbuzz-db:

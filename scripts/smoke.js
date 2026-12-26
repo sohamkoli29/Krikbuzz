@@ -148,8 +148,18 @@ async function main() {
     check('POST simulate as admin -> 200', sim.status === 200, `HTTP ${sim.status}`);
   }
 
+  const sums = await http('GET', '/api/matches/demo/summaries');
+  check('GET summaries -> { summaries: [...] } (G2)', sums.status === 200 && Array.isArray(sums.json?.summaries));
+  const key = await http('GET', '/api/push/key');
+  check('GET /api/push/key -> publicKey, or 404 when push is off', (key.status === 200 && !!key.json?.publicKey) || key.status === 404, `HTTP ${key.status}`);
+  const badSub = await http('POST', '/api/push/subscribe', { body: { matchId: 'demo', subscription: { endpoint: 'https://169.254.169.254/x', keys: { p256dh: 'a', auth: 'b' } } } });
+  check('push refuses a non push-service endpoint', [400, 404].includes(badSub.status), `HTTP ${badSub.status}`);
+
   const page = await http('GET', '/');
   check('GET / serves the React app (single origin)', page.status === 200 && page.text.includes('<div id="root">'));
+  const manifest = await http('GET', '/manifest.webmanifest');
+  const sw = await http('GET', '/sw.js');
+  check('PWA: manifest and service worker are served', manifest.status === 200 && sw.status === 200 && sw.text.includes('addEventListener'), `manifest ${manifest.status}, sw ${sw.status}`);
 
   console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
   process.exit(failures ? 1 : 0);

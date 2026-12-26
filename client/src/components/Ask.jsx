@@ -7,7 +7,7 @@ import { api } from '../lib/api.js';
 
 const SUGGESTIONS = ['What is the score?', 'Who is the top scorer?', 'How many sixes so far?', 'What is the required run rate?', 'Who has taken wickets?'];
 
-const SOURCE = { ai: 'Worded by AI from match facts', rules: 'Computed from the scorecard', refusal: 'Outside the match data' };
+const SOURCE = { ai: 'Worded by AI from the scorebook', rules: 'Read straight off the scorebook', refusal: 'Not in the scorebook' };
 
 // Voice "Ask the match" (bonus): the browser's own speech recognition
 // (Web Speech API, Chrome / Edge / Safari). Hidden where it is missing.
@@ -84,7 +84,7 @@ export default function Ask({ matchId }) {
         }}
       >
         <label htmlFor="ask-input" className="ask-label">
-          Ask anything about this match
+          Ask the scorer
         </label>
         <div className="ask-row">
           <input id="ask-input" value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} placeholder={listening ? 'Listening…' : 'Who has hit the most fours?'} autoComplete="off" />
@@ -108,7 +108,7 @@ export default function Ask({ matchId }) {
           </button>
         </div>
       </form>
-      <div className="suggest" role="group" aria-label="Example questions">
+      <div className="suggest" role="group" aria-label="Try asking">
         {SUGGESTIONS.map((s) => (
           <button key={s} className="suggest-chip" onClick={() => ask(s)} disabled={busy}>
             {s}
@@ -131,12 +131,12 @@ export default function Ask({ matchId }) {
             <motion.li key={it.id} className="answer" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
               <p className="answer-q">{it.question}</p>
               <p className="answer-a">{it.answer}</p>
-              <p className={`answer-src src-${it.source}`}>{SOURCE[it.source] ?? it.source}</p>
+              <p className={`src src-${it.source}`}>{SOURCE[it.source] ?? it.source}</p>
             </motion.li>
           ))}
         </AnimatePresence>
       </ol>
-      {items.length === 0 && <p className="empty">Answers only use what has happened in this match. No guesses, no outside stats.</p>}
+      {items.length === 0 && <p className="empty">The scorer only answers from this match's book: who scored, who bowled, what's needed. No guesses.</p>}
     </div>
   );
 }

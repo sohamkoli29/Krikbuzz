@@ -58,3 +58,10 @@ export function ballLabel(b) {
   if (b.legal) return `${Math.floor((n - 1) / 6)}.${((n - 1) % 6) + 1}`;
   return `${Math.floor(n / 6)}.${(n % 6) + 1}`;
 }
+
+// Scorebook mark for a delivery: a dot for no run (scorers literally draw a
+// dot), otherwise the same short code as ballCode.
+export function scoreMark(b) {
+  if (!b.wicket && !b.extras && b.runsBat === 0) return '•';
+  return ballCode(b);
+}
