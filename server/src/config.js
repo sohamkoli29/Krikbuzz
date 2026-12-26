@@ -32,8 +32,8 @@ export const config = {
     reasoningEffort: env.LLM_REASONING_EFFORT ?? 'low',
     // Extra max_tokens for hidden thinking on reasoning models (added to every call).
     thinkingTokens: int('LLM_THINKING_TOKENS', 1024),
-    dailyLimit: int('LLM_DAILY_LIMIT', 900),
-    commentaryPerMinute: int('LLM_COMMENTARY_PER_MIN', 8),
+    dailyLimit: int('LLM_DAILY_LIMIT', 500),
+    commentaryPerMinute: int('LLM_COMMENTARY_PER_MIN', 3),
   },
   isProd,
   port: int('PORT', 4000),

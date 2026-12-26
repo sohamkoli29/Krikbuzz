@@ -118,6 +118,21 @@ describe('ws hub', () => {
     await expect(connect('matchId=demo&since=99999999999999999999')).rejects.toThrow('HTTP 400');
   });
 
+  it('counts fans who switched AI commentary on', async () => {
+    const a = await connect('matchId=demo');
+    const b = await connect('matchId=demo');
+    expect(hub.aiCount('demo')).toBe(0);
+    a.ws.send(JSON.stringify({ type: 'prefs', aiCommentary: true }));
+    b.ws.send('not json');
+    await sleep(50);
+    expect(hub.aiCount('demo')).toBe(1);
+    a.ws.send(JSON.stringify({ type: 'prefs', aiCommentary: false }));
+    await sleep(50);
+    expect(hub.aiCount('demo')).toBe(0);
+    a.ws.close();
+    b.ws.close();
+  });
+
   it('a since ahead of the match means live from now, not silence', async () => {
     for (let s = 1; s <= 3; s += 1) bowl(s);
     const { ws, received } = await connect('matchId=demo&since=500');

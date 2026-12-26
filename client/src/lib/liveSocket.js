@@ -19,7 +19,8 @@
 
 const SILENCE_MS = 20_000;
 
-export function connectLive({ matchId, since, onBall, onEvent, onStatus, onReconnect }) {
+export function connectLive({ matchId, since, onBall, onEvent, onStatus, onReconnect, aiCommentary = false }) {
+  let wantAi = aiCommentary; // sent to the server on every (re)connect
   let lastSeq = since ?? null;
   let ws = null;
   let attempt = 0;
@@ -42,6 +43,7 @@ export function connectLive({ matchId, since, onBall, onEvent, onStatus, onRecon
 
     ws.onopen = () => {
       attempt = 0;
+      if (wantAi) ws.send(JSON.stringify({ type: 'prefs', aiCommentary: true }));
       lastMessageAt = Date.now();
       onStatus?.('live');
       if (everOpened) onReconnect?.();
@@ -82,7 +84,7 @@ export function connectLive({ matchId, since, onBall, onEvent, onStatus, onRecon
   document.addEventListener('visibilitychange', retryNow);
 
   open();
-  return () => {
+  const stop = () => {
     closedByUs = true;
     clearTimeout(retryTimer);
     clearInterval(watchdog);
@@ -90,4 +92,10 @@ export function connectLive({ matchId, since, onBall, onEvent, onStatus, onRecon
     document.removeEventListener('visibilitychange', retryNow);
     ws?.close();
   };
+  // Switch AI commentary on or off without reconnecting.
+  stop.setAiCommentary = (on) => {
+    wantAi = on;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'prefs', aiCommentary: on }));
+  };
+  return stop;
 }

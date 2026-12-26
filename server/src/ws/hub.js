@@ -142,14 +142,25 @@ export function createHub({ server, path = '/ws', matchExists, fetchBallsSince, 
       buffer: [],
       catchingUp: false,
       alive: true,
+      ai: false, // wants AI commentary (see the prefs message below)
     };
     ws.on('pong', () => {
       client.alive = true;
     });
     ws.on('close', () => leave(client));
     ws.on('error', () => leave(client));
-    // Fans only listen on this socket; chat and predictions go through REST.
-    ws.on('message', () => {});
+    // Chat and predictions go through REST. The one message a fan sends here
+    // is a preference: { "type": "prefs", "aiCommentary": true } turns on AI
+    // commentary lines (off by default; they cost LLM quota). Anything else
+    // is ignored.
+    ws.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(raw);
+        if (msg?.type === 'prefs') client.ai = msg.aiCommentary === true;
+      } catch {
+        /* not JSON: ignore */
+      }
+    });
 
     join(client); // step 1: subscribe first (buffering while replaying)
     if (since === null) return;
@@ -205,6 +216,12 @@ export function createHub({ server, path = '/ws', matchExists, fetchBallsSince, 
   return {
     clientCount(matchId) {
       return rooms.get(matchId)?.size ?? 0;
+    },
+    // Fans of this match who switched AI commentary on.
+    aiCount(matchId) {
+      let n = 0;
+      for (const c of rooms.get(matchId) ?? []) if (c.ai) n += 1;
+      return n;
     },
     close() {
       clearInterval(heartbeat);

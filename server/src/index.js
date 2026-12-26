@@ -62,9 +62,9 @@ async function main() {
   const budget = createBudget({
     perMinute: { commentary: config.llm.commentaryPerMinute, moderation: 20, ask: 10, summary: 4 },
     daily: config.llm.dailyLimit,
-    // Commentary stops using the LLM when the day's budget gets low, so Ask
-    // and moderation (which a fan is waiting on) always have calls left.
-    dailyReserve: { commentary: Math.floor(config.llm.dailyLimit * 0.3), moderation: 50 },
+    // Commentary may use at most 40% of the day's calls and summaries stop at
+    // 30% left, so Ask and moderation (which a fan is waiting on) keep the rest.
+    dailyReserve: { commentary: Math.floor(config.llm.dailyLimit * 0.6), summary: Math.floor(config.llm.dailyLimit * 0.3), moderation: 50 },
   });
   console.log(llm.enabled ? `[ai] on: ${config.llm.model}` : '[ai] off (no LLM_API_KEY): templates, blocklist and rule answers');
   const moderate = createModerator({ llm, budget });
@@ -113,12 +113,20 @@ async function main() {
   const commentary = createCommentary({
     llm,
     budget,
-    hasListeners: (matchId) => presence.total(matchId) > 0,
+    // AI lines only while at least one fan, on any instance, has the
+    // "AI commentary" switch on (it is off by default).
+    hasListeners: (matchId) => presence.total(`${matchId}:ai`) > 0,
     saveCommentary,
     publish,
   });
   // Fans watching across all instances (just this one without Redis).
-  const presence = startPresence({ redis: bridge.redis, instanceId, countLocal: (m) => hub.clientCount(m), matchIds: [DEMO_MATCH] });
+  // "demo:ai" counts only the fans who switched AI commentary on.
+  const presence = startPresence({
+    redis: bridge.redis,
+    instanceId,
+    countLocal: (m) => (m.endsWith(':ai') ? hub.aiCount(m.slice(0, -3)) : hub.clientCount(m)),
+    matchIds: [DEMO_MATCH, `${DEMO_MATCH}:ai`],
+  });
 
   // G2: when an innings ends, summarise it (off the ball path).
   const summary = createSummary({ llm, budget, loadBalls: loadCycleBalls, saveSummary, publish });
