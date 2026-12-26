@@ -236,6 +236,9 @@ describe('LLM client against a fake OpenAI-compatible server', () => {
         if (lastBody.messages[1].content === 'slow') return setTimeout(() => res.end('{}'), 500);
         if (lastBody.messages[1].content === 'fail') { res.statusCode = 429; return res.end('{}'); }
         res.setHeader('content-type', 'application/json');
+        if (lastBody.messages[1].content === 'long') {
+          return res.end(JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: 'Mumbai Mavericks' } }] }));
+        }
         return res.end(JSON.stringify({ choices: [{ message: { content: ' Hello ' } }] }));
       });
     });
@@ -258,6 +261,18 @@ describe('LLM client against a fake OpenAI-compatible server', () => {
 
   it('turns HTTP errors (rate limit) into an error the caller can fall back from', async () => {
     await expect(make().complete({ system: 's', user: 'fail' })).rejects.toThrow('HTTP 429');
+  });
+
+  it('rejects a reply that hit the token limit, so callers fall back', async () => {
+    await expect(make().complete({ system: 's', user: 'long' })).rejects.toThrow('cut off');
+  });
+
+  it('adds thinking room to max_tokens when reasoning is on', async () => {
+    const llm = createLlm({ baseUrl: base, apiKey: 'k', model: 'm', reasoningEffort: 'low', thinkingTokens: 1000 });
+    await llm.complete({ system: 's', user: 'hi', maxTokens: 50 });
+    expect(lastBody.max_tokens).toBe(1050);
+    await make().complete({ system: 's', user: 'hi', maxTokens: 50 });
+    expect(lastBody.max_tokens).toBe(50);
   });
 
   it('is disabled without a key', async () => {

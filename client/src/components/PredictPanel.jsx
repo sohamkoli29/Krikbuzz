@@ -28,7 +28,7 @@ function Confetti() {
 }
 
 export default function PredictPanel({ match, lastOver, leaderboard, onNeedAuth }) {
-  const { user, token } = useAuth();
+  const { user, token, logout } = useAuth();
   const reduce = useReducedMotion();
   const open = match?.predictionOpen ?? null;
   const [mine, setMine] = useState([]);
@@ -80,7 +80,10 @@ export default function PredictPanel({ match, lastOver, leaderboard, onNeedAuth 
     } catch (err) {
       if (err.body?.code === 'LOCKED') setError('That over has started, so predictions for it are closed.');
       else if (err.body?.code === 'DUPLICATE') setError('You already predicted this over.');
-      else if (err.status === 401) onNeedAuth('Your session expired. Sign in again to predict.');
+      else if (err.status === 401) {
+        logout();
+        onNeedAuth('Your session expired. Sign in again to predict.');
+      }
       else setError(err.message);
       await loadMine();
     } finally {
@@ -97,7 +100,8 @@ export default function PredictPanel({ match, lastOver, leaderboard, onNeedAuth 
         {open ? (
           <>
             <h2 id="predict-title" className="predict-q">
-              Runs in over {overNumber(open.over)}?
+              Runs in over {overNumber(open.over)}
+              {open.innings === 2 ? ' of the chase' : open.over === 0 ? ' of the next match' : ''}?
             </h2>
             <p className="muted predict-sub">
               Pick a range. Spot on scores 10, one range out scores 3. Locks on the over's first ball.

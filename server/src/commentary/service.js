@@ -26,7 +26,7 @@ export function createCommentary({ llm, budget, hasListeners, saveCommentary, pu
     const line = text.split('\n')[0].replace(/^["']|["']$/g, '').trim();
     const allowedNames = [ball.batter, ball.bowler, ball.nonStriker, ball.wicket?.playerOut].filter(Boolean);
     const check = checkGrounded(line, factsText, allowedNames);
-    if (!check.ok || line.length > 200) {
+    if (!check.ok || line.length > 200 || line.split(/\s+/).length < 3) {
       stats.rejected += 1;
       log.warn?.('[commentary] rejected AI line', { line, ...check });
       return null;

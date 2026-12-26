@@ -26,9 +26,11 @@ export function createSummary({ llm, budget, loadBalls, saveSummary, publish, ti
     let source = 'rules';
     if (llm.enabled && budget.take('summary')) {
       try {
-        const line = (await llm.complete({ system: SYSTEM, user: `FACTS:\n${f.factsText}`, maxTokens: 80, temperature: 0.5, timeoutMs })).trim();
+        const line = (await llm.complete({ system: SYSTEM, user: `FACTS:\n${f.factsText}`, maxTokens: 100, temperature: 0.5, timeoutMs })).trim();
         const check = checkGrounded(line, f.factsText, f.players);
-        if (line && check.ok) {
+        // A bare team name passes the number check, so also demand a real
+        // sentence: at least 5 words. Anything shorter is a cut-off reply.
+        if (line && check.ok && line.split(/\s+/).length >= 5) {
           headline = line;
           source = 'ai';
         } else log.warn?.('[summary] AI line failed the grounding check', { line, ...check });

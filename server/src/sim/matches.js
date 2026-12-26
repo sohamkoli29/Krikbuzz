@@ -40,3 +40,10 @@ export async function loadSimState(id) {
   const { rows } = await pool.query('SELECT sim_state, team_a, team_b FROM matches WHERE id = $1', [id]);
   return rows[0] || null;
 }
+
+// The newest ball's seq (0 before the first ball). Used by the WebSocket hub
+// to clamp a since= that is ahead of the match.
+export async function currentSeq(id) {
+  const { rows } = await pool.query('SELECT last_seq FROM matches WHERE id = $1', [id]);
+  return Number(rows[0]?.last_seq ?? 0);
+}
