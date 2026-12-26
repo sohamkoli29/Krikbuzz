@@ -9,7 +9,7 @@ import { createHub } from './ws/hub.js';
 import { bus } from './events.js';
 import { createSimulator } from './sim/simulator.js';
 import { fetchBallsSince, insertBall } from './sim/ballStore.js';
-import { listMatches, loadSimState, matchExists } from './sim/matches.js';
+import { currentSeq, listMatches, loadSimState, matchExists } from './sim/matches.js';
 import { runAsLeader } from './sim/leaderLock.js';
 import { schedulePrune } from './sim/prune.js';
 import { getLeaderboard, myPredictions, placePrediction } from './predictions/store.js';
@@ -106,7 +106,7 @@ async function main() {
     },
   });
   const server = http.createServer(app);
-  const hub = createHub({ server, path: '/ws', matchExists, fetchBallsSince, bus });
+  const hub = createHub({ server, path: '/ws', matchExists, fetchBallsSince, currentSeq, bus });
 
   // Commentary runs off the ball's path: it hears about a ball only after the
   // ball was published, and uses the LLM only while someone is watching.

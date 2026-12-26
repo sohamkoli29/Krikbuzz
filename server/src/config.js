@@ -30,6 +30,8 @@ export const config = {
     model: env.LLM_MODEL || 'gemini-3.5-flash-lite',
     // Gemini 3.x can't switch thinking off; 'low' is the cheapest/fastest level.
     reasoningEffort: env.LLM_REASONING_EFFORT ?? 'low',
+    // Extra max_tokens for hidden thinking on reasoning models (added to every call).
+    thinkingTokens: int('LLM_THINKING_TOKENS', 1024),
     dailyLimit: int('LLM_DAILY_LIMIT', 900),
     commentaryPerMinute: int('LLM_COMMENTARY_PER_MIN', 8),
   },

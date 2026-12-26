@@ -44,6 +44,7 @@ beforeEach(async () => {
       await sleep(80); // live balls are bowled while this "query" is in flight
       return snapshot;
     },
+    currentSeq: async () => stored.at(-1)?.seq ?? 0,
     bus,
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -114,6 +115,18 @@ describe('ws hub', () => {
     await expect(connect('matchId=nope')).rejects.toThrow('HTTP 404');
     await expect(connect('matchId=demo&since=abc')).rejects.toThrow('HTTP 400');
     await expect(connect('since=1')).rejects.toThrow('HTTP 400');
+    await expect(connect('matchId=demo&since=99999999999999999999')).rejects.toThrow('HTTP 400');
+  });
+
+  it('a since ahead of the match means live from now, not silence', async () => {
+    for (let s = 1; s <= 3; s += 1) bowl(s);
+    const { ws, received } = await connect('matchId=demo&since=500');
+    await sleep(150);
+    bowl(4);
+    bowl(5);
+    await sleep(50);
+    expect(received.map((m) => m.seq)).toEqual([4, 5]);
+    ws.close();
   });
 
   it('fills a gap from the DB when a live ball never arrived (lost pub/sub message)', async () => {

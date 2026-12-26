@@ -8,7 +8,7 @@ const MAX = 280;
 const time = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 export default function Chat({ matchId, messages, onSent, onNeedAuth }) {
-  const { user, token } = useAuth();
+  const { user, token, logout } = useAuth();
   const [text, setText] = useState('');
   const [error, setError] = useState(null);
   const [waitUntil, setWaitUntil] = useState(0);
@@ -49,6 +49,7 @@ export default function Chat({ matchId, messages, onSent, onNeedAuth }) {
       } else if (err.status === 422) {
         setError('That message was blocked. Keep it friendly and about the game.');
       } else if (err.status === 401) {
+        logout(); // the saved token is no longer valid: don't keep showing "signed in"
         onNeedAuth('Your session expired. Sign in again to chat.');
       } else setError(err.message);
     }

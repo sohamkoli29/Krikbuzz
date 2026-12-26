@@ -51,7 +51,7 @@ describe('blocklist moderation', () => {
   const blocked = (t) => !checkBlocklist(t).allowed;
 
   it('blocks abuse, including common disguises', () => {
-    for (const t of ['you are a bitch', 'FUCK this bowler', 'f.u.c.k', 'f u c k off', 'fuuuuck', 'sh1t shot', 'chutiya umpire', 'go die', 'B C kya khel raha']) {
+    for (const t of ['you are a bitch', 'FUCK this bowler', 'f.u.c.k', 'f u c k off', 'fuuuuck', 'sh1t shot', 'chutiya umpire', 'go die', 'B C kya khel raha', 'shit!', 'what a bitch!!', 'kill you!']) {
       expect(blocked(t), t).toBe(true);
     }
   });

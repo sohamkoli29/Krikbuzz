@@ -58,6 +58,10 @@ describe('G2 innings summary', () => {
     const lie = await createSummary(deps({ enabled: true, complete: async () => 'They made 999 runs thanks to Virat Kohli.' })).build(evt);
     expect(lie.source).toBe('rules');
     expect(lie.headline).toBe(f.headline);
+
+    // The live bug: a cut-off reply of just the team name must not be used.
+    const cut = await createSummary(deps({ enabled: true, complete: async () => f.battingTeam })).build(evt);
+    expect(cut).toMatchObject({ source: 'rules', headline: f.headline });
   });
 
   it('works with no LLM key, and is stored then published', async () => {
