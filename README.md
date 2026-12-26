@@ -17,7 +17,7 @@ How it's built, and why: [ARCHITECTURE.md](ARCHITECTURE.md).
 | Who | How |
 | --- | --- |
 | Fan | Click **Sign in** on the live site. The sign-in sheet shows a shared demo fan login under "Reviewing? Use the demo account", with a **Sign in as demo fan** button. Or sign up with any email: every new account is a fan. |
-| Admin | Created from `ADMIN_EMAIL` / `ADMIN_PASSWORD` on the server. The admin can call `POST /api/matches/demo/simulate`. Admin login for reviewers: *(Soham adds this here before submitting)* |
+| Admin | Created from `ADMIN_EMAIL` / `ADMIN_PASSWORD` on the server, and the only role that may call `POST /api/matches/demo/simulate` (pause, resume, speed, bowl one ball). The admin login is not published, because an admin can pause the live match for every viewer. To see the role check, call `/simulate` as the demo fan: the server answers `403 Forbidden`. Run it locally with your own `ADMIN_PASSWORD` to try the admin side. |
 
 The demo fan is always a plain fan. If `DEMO_EMAIL` is the admin's email, the server refuses to create it, because its password is shown publicly.
 
