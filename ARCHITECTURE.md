@@ -69,10 +69,10 @@ Every ball carries the score after it (`runs`, `wickets`, `overs`, `legalBalls`,
 The rule: code computes every number, the LLM only words it, and a check throws away anything it can't verify.
 
 - **Ask the match:** `ask/facts.js` turns the stored balls into numbered fact lines (scores, every batter and bowler, partnerships, fall of wickets, required rate). The LLM gets only those facts and the question, which is fenced as data. Its answer then passes `checkGrounded`: every number must appear in the facts, and it may not name a player who isn't in them. A failed check, a timeout, an error or a reply cut off at the token limit all fall back to rule-based answers from the same facts. Questions the data can never answer (who will win, career stats) are refused before any LLM call.
-- **Commentary:** the LLM gets the ball's facts and may write one line; the same guard checks it, otherwise a template line is used. It runs only while someone is watching and inside a per-minute budget that keeps room for wickets and boundaries.
+- **Commentary:** the LLM gets the ball's facts and may write one line; the same guard checks it, otherwise a template line is used. It is off by default: a fan turns it on with the "AI commentary" switch (a `{"type":"prefs","aiCommentary":true}` message on the socket), and the server calls the LLM only while at least one fan on any instance has it on. Even then it is used only for wickets and boundaries, within a per-minute budget and at most 40% of the day's calls, so Ask keeps most of the quota.
 - **Moderation:** a local blocklist first (handles "f.u.c.k", "sh1t", repeated letters), then an LLM check. If the LLM is slow or down the message is allowed (fail-open), because chat must stay realtime and the blocklist has already caught obvious abuse.
 - **Innings summary (G2):** code computes the headline and the 3 highlights; the LLM may only reword the headline, which must pass the guard and be a full sentence.
-- Every call has a hard timeout and draws from a daily budget. With no `LLM_API_KEY` every feature still works on its fallback.
+- Every call has a hard timeout and draws from a daily budget. After an HTTP 429 every AI feature pauses (the provider's retry delay, or 1 minute doubling up to 15) instead of calling again on the next ball, and uses its fallback meanwhile. With no `LLM_API_KEY` every feature still works on its fallback.
 
 ## Data model
 
