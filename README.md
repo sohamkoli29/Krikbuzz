@@ -8,6 +8,10 @@ A simulated limited-overs match (short 3-over innings, so a whole match takes ab
 
 How it's built, and why: [ARCHITECTURE.md](ARCHITECTURE.md).
 
+![Phone: the scoreboard, a four lighting up the board, the prediction slip and Ask the scorer](docs/screens/phone.png)
+
+![Desktop: scoreboard, wagon wheel and runs per over, ball-by-ball feed, predictions and honours board](docs/screens/desktop.png)
+
 ## Test logins
 
 | Who | How |
@@ -106,3 +110,4 @@ I used Claude (Anthropic) as a pair programmer throughout. It wrote most of the 
 - 26 Dec: Claude designed and wrote the Redis bridge, the Lua sliding-window limiter, hub gap fill, the grounded innings summary, the service worker, voice Ask and wicket push. Two-instance testing found a migration deadlock, a test-channel clash and a Redis member collision, all fixed. I chose Postgres as the source of truth and Redis as the fast path only, and that the offline view must say plainly that it isn't live.
 - 26 Dec: I asked for a bolder, less generic look before deploying. Claude proposed a direction from real cricket objects (tin-plate scoreboard, scorebook cells, honours board) and rebuilt the UI; I had it swap a font whose slashed zero hurt readability.
 - 27 Dec: on the live site an AI innings headline came out as just "Mumbai Mavericks": the model's hidden thinking used up the token limit, and the cut-off reply had no wrong number, so the guard passed it. Claude made the LLM client reject any reply that hit the limit, added thinking room to every call, and required a full sentence. I then asked for a bug hunt across the app; it found and fixed a blocklist bypass (a trailing "!"), a socket that stayed silent when `since` was ahead of the match, a leader-lock connection that could die without anyone noticing, and missed chat after a reconnect.
+- 27 Dec: the live logs showed commentary calling the LLM on almost every ball and getting HTTP 429 from Gemini. At my request Claude made every AI feature pause after a 429 (respecting the provider's retry delay), limited AI commentary to wickets and boundaries, and capped it at 40% of the daily budget so Ask keeps the quota. I then decided AI commentary should be a switch, off by default: the server only calls the LLM for commentary while at least one fan has it on.

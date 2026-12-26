@@ -68,8 +68,21 @@ function reducer(state, a) {
   }
 }
 
+const AI_KEY = 'krikbuzz.aiCommentary';
+
 export function useMatch(matchId) {
   const [state, dispatch] = useReducer(reducer, initial);
+  // AI commentary is off by default (each AI line costs LLM quota); the
+  // fan's choice is remembered on this device.
+  const [aiCommentary, setAi] = useState(() => localStorage.getItem(AI_KEY) === 'on');
+  const aiRef = useRef(aiCommentary);
+  const live = useRef(null);
+  const setAiCommentary = (on) => {
+    setAi(on);
+    aiRef.current = on;
+    localStorage.setItem(AI_KEY, on ? 'on' : 'off');
+    live.current?.setAiCommentary?.(on);
+  };
   const lastBall = useRef(null);
   const [attempt, setAttempt] = useState(0); // bump to load again (back online)
 
@@ -116,6 +129,7 @@ export function useMatch(matchId) {
 
         stop = connectLive({
           matchId,
+          aiCommentary: aiRef.current,
           since: Math.max(0, match.lastSeq - replayBalls(match.oversPerInnings)),
           onStatus: (conn) => dispatch({ type: 'conn', conn }),
           onReconnect: () => {
@@ -146,6 +160,7 @@ export function useMatch(matchId) {
             if (msg.type === 'over' || msg.type === 'innings') refreshMatch();
           },
         });
+        live.current = stop;
       } catch (err) {
         if (cancelled) return;
         // No network (TypeError from fetch, or the browser says offline):
@@ -159,9 +174,10 @@ export function useMatch(matchId) {
 
     return () => {
       cancelled = true;
+      live.current = null;
       stop();
     };
   }, [matchId, attempt]);
 
-  return { ...state, addChat: (message) => dispatch({ type: 'chat', message }) };
+  return { ...state, aiCommentary, setAiCommentary, addChat: (message) => dispatch({ type: 'chat', message }) };
 }

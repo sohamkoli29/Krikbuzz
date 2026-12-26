@@ -35,10 +35,13 @@ export function createCommentary({ llm, budget, hasListeners, saveCommentary, pu
   }
 
   function wantsAi(ball) {
-    if (!llm.enabled || inFlight || !hasListeners(ball.matchId)) return false;
-    // Wickets and boundaries always try; ordinary balls only if the minute
-    // budget still has room for 3 more, so the big moments are never starved.
-    return budget.take('commentary', { keep: isNotable(ball) ? 0 : 3 });
+    // The LLM is only worth a call for the big moments: wickets and
+    // boundaries. Dot balls and singles get a template line. This keeps the
+    // free-tier quota for Ask, which a fan is actually waiting on. Paused
+    // after a 429 (llm.available() false): template, no call, no log spam.
+    if (!llm.enabled || inFlight || !isNotable(ball) || !hasListeners(ball.matchId)) return false;
+    if (llm.available && !llm.available()) return false;
+    return budget.take('commentary');
   }
 
   async function handle(ball) {

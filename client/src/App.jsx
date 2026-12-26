@@ -14,6 +14,7 @@ import AuthSheet from './components/AuthSheet.jsx';
 import AlertsButton from './components/AlertsButton.jsx';
 import SummaryCard from './components/SummaryCard.jsx';
 import Manhattan from './components/Manhattan.jsx';
+import AiToggle from './components/AiToggle.jsx';
 
 const MATCH_ID = 'demo';
 const CONN_LABEL = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting', offline: 'Offline' };
@@ -109,7 +110,10 @@ export default function App() {
           <WagonWheel balls={m.balls} current={current} />
           <Manhattan balls={m.balls} current={current} oversPerInnings={m.match?.oversPerInnings} />
         </div>
-        <h2 className="section-title">Ball by ball</h2>
+        <div className="feed-head">
+          <h2 className="section-title">Ball by ball</h2>
+          <AiToggle on={m.aiCommentary} onChange={m.setAiCommentary} />
+        </div>
         <Feed balls={m.balls} commentary={m.commentary} />
       </>
     ),
@@ -192,9 +196,12 @@ export default function App() {
           {wide && (
             <section className="col-feed" aria-labelledby="feed-title">
               <SummaryCard summary={summary} />
-              <h2 id="feed-title" className="section-title">
-                Ball by ball
-              </h2>
+              <div className="feed-head">
+                <h2 id="feed-title" className="section-title">
+                  Ball by ball
+                </h2>
+                <AiToggle on={m.aiCommentary} onChange={m.setAiCommentary} />
+              </div>
               <Feed balls={m.balls} commentary={m.commentary} />
             </section>
           )}

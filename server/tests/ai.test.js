@@ -275,6 +275,20 @@ describe('LLM client against a fake OpenAI-compatible server', () => {
     expect(lastBody.max_tokens).toBe(50);
   });
 
+  it('pauses every call after a 429 instead of retrying each ball', async () => {
+    let t = 1_000_000;
+    const warn = [];
+    const llm = createLlm({ baseUrl: base, apiKey: 'k', model: 'm', now: () => t, log: { warn: (m) => warn.push(m) } });
+    await expect(llm.complete({ system: 's', user: 'fail' })).rejects.toThrow('HTTP 429');
+    expect(llm.available()).toBe(false);
+    lastBody = null;
+    await expect(llm.complete({ system: 's', user: 'hi' })).rejects.toThrow('paused');
+    expect(lastBody).toBe(null); // no request was sent during the pause
+    t += 61_000;
+    expect(await llm.complete({ system: 's', user: 'hi' })).toBe('Hello');
+    expect(warn).toHaveLength(1);
+  });
+
   it('is disabled without a key', async () => {
     const llm = createLlm({ baseUrl: base, apiKey: '', model: 'm' });
     expect(llm.enabled).toBe(false);
