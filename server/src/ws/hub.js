@@ -20,7 +20,7 @@ function rejectUpgrade(socket, status, text) {
   socket.destroy();
 }
 
-export function createHub({ server, path = '/ws', matchExists, fetchBallsSince, bus }) {
+export function createHub({ server, path = '/ws', matchExists, fetchBallsSince, currentSeq, bus }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   const rooms = new Map(); // matchId -> Set<client>
 
@@ -153,6 +153,17 @@ export function createHub({ server, path = '/ws', matchExists, fetchBallsSince, 
 
     join(client); // step 1: subscribe first (buffering while replaying)
     if (since === null) return;
+    // A since beyond the newest ball (a client from before a DB reset, or a
+    // made-up number) would make every future ball look like a duplicate,
+    // so the socket would stay silent forever. Treat it as "live from now".
+    if (currentSeq) {
+      try {
+        const latest = await currentSeq(matchId);
+        if (client.lastSeq > latest) client.lastSeq = latest;
+      } catch {
+        /* the replay below reports DB trouble */
+      }
+    }
     await catchUp(client); // steps 2-4
   }
 
@@ -163,7 +174,7 @@ export function createHub({ server, path = '/ws', matchExists, fetchBallsSince, 
     const matchId = url.searchParams.get('matchId');
     const sinceRaw = url.searchParams.get('since');
     if (!matchId) return rejectUpgrade(socket, 400, 'Bad Request');
-    if (sinceRaw !== null && sinceRaw !== '' && !/^\d+$/.test(sinceRaw)) {
+    if (sinceRaw !== null && sinceRaw !== '' && !(/^\d+$/.test(sinceRaw) && Number.isSafeInteger(Number(sinceRaw)))) {
       return rejectUpgrade(socket, 400, 'Bad Request');
     }
     try {

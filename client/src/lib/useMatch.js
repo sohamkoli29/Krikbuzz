@@ -5,8 +5,11 @@ import { api } from './api.js';
 import { connectLive } from './liveSocket.js';
 import { loadSnapshot, saveSnapshot } from './offline.js';
 
-const KEEP_BALLS = 150; // enough for a whole innings plus the feed; older ones are dropped
-const REPLAY_BALLS = 90; // on first load, ask the socket to replay this many recent balls
+const KEEP_BALLS = 400; // enough for a whole innings plus the feed; older ones are dropped
+// On first load the socket replays enough recent balls to rebuild the whole
+// current innings (batter scores, wagon wheel): ~8.5 deliveries per over
+// with wides and no-balls. 90 covers the default 3-over demo comfortably.
+const replayBalls = (oversPerInnings) => Math.min(KEEP_BALLS, Math.max(90, Math.ceil((oversPerInnings ?? 0) * 8.5) + 20));
 
 const initial = {
   status: 'loading', // loading | ready | offline | error
@@ -39,13 +42,22 @@ function reducer(state, a) {
       return { ...state, match: a.match };
     case 'ball': {
       const b = a.ball;
-      const commentary = b.commentary ? { ...state.commentary, [b.seq]: b.commentary } : state.commentary;
-      return { ...state, balls: [...state.balls, b].slice(-KEEP_BALLS), commentary };
+      let commentary = b.commentary ? { ...state.commentary, [b.seq]: b.commentary } : state.commentary;
+      const balls = [...state.balls, b].slice(-KEEP_BALLS);
+      // Drop lines for balls we no longer hold, so a tab left open for hours stays small.
+      if (Object.keys(commentary).length > KEEP_BALLS + 50) {
+        const first = balls[0].seq;
+        commentary = Object.fromEntries(Object.entries(commentary).filter(([seq]) => Number(seq) >= first));
+      }
+      return { ...state, balls, commentary };
     }
     case 'commentary':
       return { ...state, commentary: { ...state.commentary, [a.seq]: a.text } };
     case 'leaderboard':
       return { ...state, leaderboard: a.leaderboard };
+    case 'resync':
+      // After a reconnect: chat and leaderboard sent while we were away.
+      return { ...state, leaderboard: a.leaderboard, chat: a.chat, summaries: a.summaries };
     case 'chat':
       if (state.chat.some((m) => m.id === a.message.id)) return state; // own message: already added from the POST reply
       return { ...state, chat: [...state.chat, a.message].slice(-100) };
@@ -104,8 +116,20 @@ export function useMatch(matchId) {
 
         stop = connectLive({
           matchId,
-          since: Math.max(0, match.lastSeq - REPLAY_BALLS),
+          since: Math.max(0, match.lastSeq - replayBalls(match.oversPerInnings)),
           onStatus: (conn) => dispatch({ type: 'conn', conn }),
+          onReconnect: () => {
+            refreshMatch();
+            Promise.all([
+              api(`/api/matches/${matchId}/leaderboard`),
+              api(`/api/matches/${matchId}/chat`),
+              api(`/api/matches/${matchId}/summaries`).catch(() => ({ summaries: [] })),
+            ])
+              .then(([lb, ch, sums]) => {
+                if (!cancelled) dispatch({ type: 'resync', leaderboard: lb, chat: ch.messages, summaries: sums.summaries });
+              })
+              .catch(() => {});
+          },
           onBall: (ball) => {
             const prev = lastBall.current;
             lastBall.current = ball;

@@ -82,10 +82,13 @@ describe('routes', () => {
     const auth = { Authorization: `Bearer ${fan}` };
     expect((await request(app).post(url).send({ innings: 1, over: 2, bucket: '0-5' })).status).toBe(401);
     expect((await request(app).post(url).set(auth).send({ innings: 3, over: 2, bucket: '0-5' })).status).toBe(400);
-    expect((await request(app).post(url).set(auth).send({ innings: 1, over: '2', bucket: '0-5' })).status).toBe(400);
+    expect((await request(app).post(url).set(auth).send({ innings: 1, over: 'two', bucket: '0-5' })).status).toBe(400);
+    expect((await request(app).post(url).set(auth).send({ innings: 1, over: 2.5, bucket: '0-5' })).status).toBe(400);
     expect((await request(app).post(url).set(auth).send({ innings: 1, over: 2, bucket: '5-10' })).status).toBe(400);
     const ok = await request(app).post(url).set(auth).send({ innings: 1, over: 2, bucket: '11+' });
     expect(ok.status).toBe(201);
+    // digits sent as strings are read as numbers
+    expect((await request(app).post(url).set(auth).send({ innings: '1', over: '2', bucket: '6-10' })).status).toBe(201);
     const locked = await request(app).post(url).set(auth).send({ innings: 1, over: 7, bucket: '11+' });
     expect(locked.status).toBe(409);
     expect(locked.body).toMatchObject({ code: 'LOCKED', open: { innings: 1, over: 8 } });

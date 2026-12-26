@@ -31,7 +31,12 @@ export function matchesRouter({ listMatches, matchExists, fetchBallsSince, simul
   // ---- Predictions ----
   // Body: { innings, over, bucket }. `over` is 0-based, like the ball's `over`.
   router.post('/:id/predictions', requireAuth, async (req, res) => {
-    const { innings, over, bucket } = req.body ?? {};
+    // Numbers sent as strings ("2") are accepted too: a test client that
+    // copies values out of a form or a URL should not get a 400 for that.
+    const num = (v) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v);
+    const innings = num(req.body?.innings);
+    const over = num(req.body?.over);
+    const bucket = typeof req.body?.bucket === 'string' ? req.body.bucket.trim() : req.body?.bucket;
     if (![1, 2].includes(innings)) return res.status(400).json({ error: 'innings must be 1 or 2' });
     if (!Number.isInteger(over) || over < 0 || over > 49) {
       return res.status(400).json({ error: 'over must be an integer from 0' });

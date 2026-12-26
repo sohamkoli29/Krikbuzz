@@ -6,10 +6,11 @@ import { pool } from '../db/pool.js';
 
 const LOCK_NAMESPACE = 7031; // arbitrary constant: "krikbuzz simulator"
 
-export function runAsLeader({ name, onAcquire, onLose, retryMs = 2000 }) {
+export function runAsLeader({ name, onAcquire, onLose, retryMs = 2000, checkMs = 10_000 }) {
   let client = null;
   let stopped = false;
   let timer = null;
+  let check = null;
 
   async function tryAcquire() {
     if (stopped) return;
@@ -28,6 +29,15 @@ export function runAsLeader({ name, onAcquire, onLose, retryMs = 2000 }) {
       }
       // We hold the lock as long as this connection lives.
       client.on('error', lose);
+      // A connection that dies quietly (network drop, DB failover) may never
+      // emit 'error', yet Postgres has already freed the lock, so another
+      // instance could start bowling too. A cheap query every few seconds
+      // notices that and stops our simulator.
+      const held = client;
+      check = setInterval(() => {
+        held.query('SELECT 1').catch(() => { if (client === held) lose(); });
+      }, checkMs);
+      check.unref();
       console.log(`[leader] acquired simulator lock for "${name}"`);
       await onAcquire();
     } catch (err) {
@@ -37,6 +47,7 @@ export function runAsLeader({ name, onAcquire, onLose, retryMs = 2000 }) {
   }
 
   function lose() {
+    clearInterval(check);
     if (client) {
       client.removeAllListeners('error');
       client.release(true); // destroy the connection: Postgres frees the lock
@@ -52,6 +63,7 @@ export function runAsLeader({ name, onAcquire, onLose, retryMs = 2000 }) {
     async stop() {
       stopped = true;
       clearTimeout(timer);
+      clearInterval(check);
       if (client) {
         await client.query('SELECT pg_advisory_unlock_all()').catch(() => {});
         client.release();

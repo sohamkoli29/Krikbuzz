@@ -24,6 +24,9 @@ const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's',
 function normaliseWord(word) {
   return word
     .toLowerCase()
+    // "!" is a leet "i" only INSIDE a word ("sh!t"). At the edges it is
+    // punctuation: without this, "shit!" became "shiti" and got through.
+    .replace(/^!+|!+$/g, '')
     .replace(/[013457@$!]/g, (c) => LEET[c])
     .replace(/[^a-z]/g, '')
     .replace(/(.)\1{2,}/g, '$1$1'); // "fuuuuck" -> "fuuck"
