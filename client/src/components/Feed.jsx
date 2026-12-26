@@ -17,11 +17,13 @@ export default function Feed({ balls, commentary }) {
           return (
             <motion.li
               key={b.seq}
-              layout="position"
               className={`feed-row feed-${ballKind(b)}`}
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
+              // Opacity only: moving rows (layout / y) made a new row
+              // overlap the one under it while the list shifted.
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0 } }}
+              transition={{ duration: 0.35 }}
             >
               <span className="feed-over">{ballLabel(b)}</span>
               <span className={`cell mark-${ballKind(b)}`}>{scoreMark(b)}</span>
